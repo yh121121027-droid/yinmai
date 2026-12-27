@@ -146,6 +146,10 @@ main{flex:1;display:flex;min-height:0}
 .fball circle{stroke:#fff;stroke-width:2}
 .fball text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;pointer-events:none}
 .xball{cursor:pointer}
+
+.fmbtn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:var(--muted)}
+.fmbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#fjsearch{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;height:26px;width:180px}
 </style>
 </head>
 <body>
@@ -211,14 +215,21 @@ main{flex:1;display:flex;min-height:0}
 </div>
 <div id="fieldview">
   <div id="fvhead">
-    <h2>选择领域</h2>
-    <span class="tip">点大球进入该领域；球与球之间的小球是交叉领域（点它 = 两个领域一起看）</span>
-    <span id="fvuser" style="margin-left:auto;font-size:12px;color:var(--muted)"></span>
+    <h2 id="fvtitle">选择领域</h2>
+    <span class="tip" id="fvtip"></span>
+    <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
+      <button id="fmode_field" class="fmbtn on">按领域</button>
+      <button id="fmode_journal" class="fmbtn">按期刊</button>
+      <input id="fjsearch" placeholder="搜期刊名…" style="display:none"/>
+      <button id="fvback" class="fmbtn" style="display:none">← 返回领域</button>
+      <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
+    </span>
   </div>
   <svg id="fmapsvg"></svg>
 </div>
 <script src="data.js"></script>
 <script src="data/fields_index.js"></script>
+<script src="data/journals_index.js"></script>
 <script>
 "use strict";
 const WORKS = KB.works, META = KB.meta;
@@ -605,7 +616,7 @@ rebuildIdx();
 qel.addEventListener('input', () => {
   const v = qel.value.trim().toLowerCase();
   if(!v){ qres.style.display='none'; return; }
-  const hits = idx.filter(x=>(!state.topic||x.tp===state.topic)&&(!state.field||(Array.isArray(state.field)?state.field.indexOf(x.f)>=0:x.f===state.field))&&x.s.includes(v)).slice(0,15);
+  const hits = idx.filter(x=>(!state.topic||x.tp===state.topic)&&(!state.sf||x.sf===state.sf)&&(!state.venue||x.v===state.venue)&&(!state.field||(Array.isArray(state.field)?state.field.indexOf(x.f)>=0:x.f===state.field))&&x.s.includes(v)).slice(0,15);
   qres.innerHTML = hits.length ? hits.map(h=>{ const w=byId.get(h.i);
       return `<div class="qi" data-i="${h.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)}</span></div>`;}).join('')
     : '<div class="qi"><span>没有匹配</span></div>';
@@ -680,13 +691,35 @@ document.getElementById('loginGo').onclick = () => {
   document.getElementById('fvuser').textContent = '已登录：' + state.user.name;
   showFields();
 };
-document.getElementById('tofields').onclick = () => showFields();
+document.getElementById('tofields').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; showFields(); };
 
 function fmColor(fid){
   const hh = (parseInt(fid, 10) * 47 + 210) % 360;
   return 'hsl(' + hh + ',62%,62%)';
 }
+let fmState = {mode:'fields', fid:null, q:''};
+function fmHeadSync(){
+  const tt = document.getElementById('fvtitle'), tip = document.getElementById('fvtip');
+  const back = document.getElementById('fvback'), search = document.getElementById('fjsearch');
+  const bf = document.getElementById('fmode_field'), bj = document.getElementById('fmode_journal');
+  bf.classList.toggle('on', fmState.mode !== 'journals');
+  bj.classList.toggle('on', fmState.mode === 'journals');
+  back.style.display = (fmState.mode === 'subs') ? 'inline-block' : 'none';
+  search.style.display = (fmState.mode === 'journals') ? 'inline-block' : 'none';
+  if(fmState.mode === 'subs'){
+    const f = (window.YM_FIELDS.list || []).find(x=>x.id===fmState.fid);
+    tt.textContent = (f ? (f.zh || f.name) : '') + ' · 细分领域';
+    tip.textContent = '点小球进该细分领域；「全部」= 整个领域';
+  } else if(fmState.mode === 'journals'){
+    tt.textContent = '按期刊选择';
+    tip.textContent = '小球 = 期刊，越大篇数越多；右上角可搜期刊名';
+  } else {
+    tt.textContent = '选择领域';
+    tip.textContent = '点大球 → 细分领域 → 文献；大球之间的小球是交叉领域';
+  }
+}
 function drawFieldMap(){
+  fmHeadSync();
   const svgMap = document.getElementById('fmapsvg');
   const W = svgMap.clientWidth || 1100, H = svgMap.clientHeight || 700;
   svgMap.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
@@ -694,70 +727,129 @@ function drawFieldMap(){
   const F = window.YM_FIELDS; if(!F) return;
   const NSX = 'http://www.w3.org/2000/svg';
   const ns = x => document.createElementNS(NSX, x);
-  const list = F.list.filter(x=>x.id!=='_').map(x => Object.assign({}, x, {r: 14 + Math.sqrt(x.n) * 0.16}));
-  list.sort((a,b)=>b.r-a.r);
-  const cx = W/2, cy = H/2 + 10;
+  let items = [];
+  let showCross = false;
+  if(fmState.mode === 'fields'){
+    items = F.list.filter(x=>x.id!=='_').map(x => ({key:'f'+x.id, label: x.zh || x.name, n: x.n, fid: x.id, col: fmColor(x.id), kind:'field'}));
+    showCross = true;
+  } else if(fmState.mode === 'subs'){
+    const f = F.list.find(x=>x.id===fmState.fid) || {subs: []};
+    items = [{key:'all', label:'全部', n: f.n || 0, fid: fmState.fid, sf:'', col:'#8fa3ff', kind:'sub'}];
+    (f.subs || []).forEach((s,i)=> items.push({key:'s'+i, label: s.name, n: s.n, fid: fmState.fid, sf: s.name, col: fmColor(String(i + 3)), kind:'sub'}));
+  } else {
+    const J = window.YM_JOURNALS || [];
+    const q = (fmState.q || '').toLowerCase();
+    items = J.filter(j => !q || j.name.toLowerCase().includes(q)).slice(0, 80)
+      .map(j => ({key:'j'+j.name, label: j.name, n: j.n, jname: j.name, fmap: j.f, col:'#78a0ff', kind:'journal'}));
+  }
+  if(!items.length) return;
+  const maxN = Math.max.apply(null, items.map(x=>x.n));
+  items.forEach(it => {
+    it.r = (it.kind === 'field') ? (14 + Math.sqrt(it.n) * 0.16) : (10 + 34 * Math.sqrt(it.n / maxN));
+  });
+  items.sort((a,b)=>b.r - a.r);
+  const cx = W/2, cy = H/2 + 14;
   const placed = [];
-  for(const it of list){
+  const gap = (a, b) => (a.kind === 'field' ? 26 : 20);
+  for(const it of items){
     let ok = false;
-    for(let k=0;k<6000;k++){
-      const ang = k*0.37, rad = 8 + k*0.85;
-      const x = cx + Math.cos(ang)*rad*1.45, y = cy + Math.sin(ang)*rad*0.95;
-      if(x-it.r<8 || x+it.r>W-8 || y-it.r<46 || y+it.r>H-26) continue;
-      if(placed.every(p => Math.hypot(p.x-x, p.y-y) > p.r+it.r+10)){ it.x=x; it.y=y; placed.push(it); ok=true; break; }
+    for(let k=0;k<9000;k++){
+      const ang = k*0.33, rad = 8 + k*0.85;
+      const x = cx + Math.cos(ang)*rad*1.5, y = cy + Math.sin(ang)*rad*0.92;
+      if(x - it.r < 10 || x + it.r > W - 10 || y - it.r < 50 || y + it.r > H - 34) continue;
+      if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.r + it.r + gap(it))){ it.x = x; it.y = y; placed.push(it); ok = true; break; }
     }
     if(!ok){ it.x = cx; it.y = cy; }
   }
   const g = ns('g'); svgMap.appendChild(g);
   for(const it of placed){
-    const gg = ns('g'); gg.setAttribute('class','fball');
+    const gg = ns('g'); gg.setAttribute('class', 'fball');
     const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
-    c.setAttribute('fill', fmColor(it.id)); c.setAttribute('fill-opacity', .88);
+    c.setAttribute('fill', it.col); c.setAttribute('fill-opacity', .86);
     gg.appendChild(c);
-    const t1 = ns('text'); t1.textContent = it.zh || it.name || '未分类';
-    t1.setAttribute('x', it.x); t1.setAttribute('y', it.y - 2); t1.setAttribute('text-anchor','middle');
-    t1.setAttribute('font-size', Math.max(10, Math.min(16, it.r*0.45))); t1.setAttribute('fill', '#1c2030');
+    if(it.kind === 'field'){
+      const t0 = ns('text'); t0.textContent = it.label.slice(0, 8);
+      t0.setAttribute('x', it.x); t0.setAttribute('y', it.y + 4); t0.setAttribute('text-anchor', 'middle');
+      t0.setAttribute('font-size', Math.max(10, Math.min(15, it.r * 0.42))); t0.setAttribute('fill', '#10162b');
+      gg.appendChild(t0);
+    }
+    const t1 = ns('text');
+    const nm = it.label.length > 16 ? it.label.slice(0, 16) + '…' : it.label;
+    t1.textContent = nm;
+    t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 13); t1.setAttribute('text-anchor', 'middle');
+    t1.setAttribute('font-size', 11); t1.setAttribute('fill', '#1c2030');
     gg.appendChild(t1);
-    const t2 = ns('text'); t2.textContent = (it.n/1000).toFixed(1) + 'k';
-    t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + 14); t2.setAttribute('text-anchor','middle');
-    t2.setAttribute('font-size', 10); t2.setAttribute('fill', '#3d4560');
+    const t2 = ns('text'); t2.textContent = it.n >= 1000 ? (it.n/1000).toFixed(1) + 'k' : String(it.n);
+    t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 25); t2.setAttribute('text-anchor', 'middle');
+    t2.setAttribute('font-size', 10); t2.setAttribute('fill', '#6a7390');
     gg.appendChild(t2);
-    gg.onclick = () => enterField(it.id);
+    gg.onclick = () => {
+      if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); }
+      else if(it.kind === 'sub'){ enterFieldSub(it.fid, it.sf); }
+      else { enterJournal(it.jname, it.fmap); }
+    };
     g.appendChild(gg);
   }
-  for(const c of (F.cross || [])){
-    const A = placed.find(x=>x.id===c.a), B = placed.find(x=>x.id===c.b);
-    if(!A || !B) continue;
-    let mx = (A.x+B.x)/2, my = (A.y+B.y)/2;
-    for(let k=0;k<12;k++){
-      if(placed.every(p => Math.hypot(p.x-mx, p.y-my) > p.r + 8)) break;
-      mx += (B.y-A.y)*0.05; my -= (B.x-A.x)*0.05;
+  if(showCross){
+    for(const c of (F.cross || [])){
+      const A = placed.find(x=>x.fid===c.a && x.kind==='field'), B = placed.find(x=>x.fid===c.b && x.kind==='field');
+      if(!A || !B) continue;
+      let mx = (A.x + B.x)/2, my = (A.y + B.y)/2;
+      for(let k=0;k<12;k++){
+        if(placed.every(p => Math.hypot(p.x - mx, p.y - my) > p.r + 8)) break;
+        mx += (B.y - A.y)*0.05; my -= (B.x - A.x)*0.05;
+      }
+      const r = Math.max(7, Math.min(20, 6 + Math.sqrt(c.n)*0.09));
+      const gg = ns('g'); gg.setAttribute('class', 'xball');
+      const cc = ns('circle'); cc.setAttribute('cx', mx); cc.setAttribute('cy', my); cc.setAttribute('r', r);
+      cc.setAttribute('fill', '#9aa7ff'); cc.setAttribute('fill-opacity', .92); gg.appendChild(cc);
+      const tt = ns('text'); tt.textContent = (A.label || '').slice(0,3) + '×' + (B.label || '').slice(0,3);
+      tt.setAttribute('x', mx); tt.setAttribute('y', my + r + 12); tt.setAttribute('text-anchor', 'middle');
+      tt.setAttribute('font-size', 10); tt.setAttribute('fill', '#5b6480');
+      gg.appendChild(tt);
+      gg.onclick = () => enterFieldPair(c.a, c.b);
+      g.appendChild(gg);
     }
-    const r = Math.max(7, Math.min(20, 6 + Math.sqrt(c.n)*0.09));
-    const gg = ns('g'); gg.setAttribute('class','xball');
-    const cc = ns('circle'); cc.setAttribute('cx', mx); cc.setAttribute('cy', my); cc.setAttribute('r', r);
-    cc.setAttribute('fill', '#9aa7ff'); cc.setAttribute('fill-opacity', .92); gg.appendChild(cc);
-    const tt = ns('text'); tt.textContent = (A.zh||A.name).slice(0,3) + '×' + (B.zh||B.name).slice(0,3);
-    tt.setAttribute('x', mx); tt.setAttribute('y', my + r + 12); tt.setAttribute('text-anchor','middle');
-    tt.setAttribute('font-size', 10); tt.setAttribute('fill', '#5b6480');
-    gg.appendChild(tt);
-    gg.onclick = () => enterFieldPair(c.a, c.b);
-    g.appendChild(gg);
   }
 }
-function enterField(fid){
+document.getElementById('fmode_field').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); };
+document.getElementById('fmode_journal').onclick = () => { fmState = {mode:'journals', fid:null, q:''}; drawFieldMap(); };
+document.getElementById('fvback').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); };
+document.getElementById('fjsearch').oninput = e => { fmState.q = e.target.value.trim(); drawFieldMap(); };
+
+async function _enterFocused(fid){
+  try{ await loadShard(fid); }catch(e){ console.log(e); }
+  state.graphIds.clear();
+  poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+  state.sel = null; rebuildGraph(); renderDetail(); renderSide();
+  if(state.view === 'list') renderList();
+}
+async function enterFieldSub(fid, sf){
   showApp();
-  const sel = document.getElementById('fsel');
-  sel.value = fid;
-  sel.dispatchEvent(new Event('change'));
+  state.field = fid; state.sf = sf || ''; state.venue = ''; state.topic = '';
+  const sel = document.getElementById('fsel'); if(sel) sel.value = fid;
+  const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
+  await _enterFocused(fid);
 }
 async function enterFieldPair(a, b){
   showApp();
-  state.field = [a, b]; state.topic = '';
+  state.field = [a, b]; state.sf = ''; state.venue = ''; state.topic = '';
   const sel = document.getElementById('fsel'); if(sel) sel.value = '';
   await Promise.all([loadShard(a), loadShard(b)]);
   state.graphIds.clear();
   poolWorks().slice().sort((x,y)=>y.c-x.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+  state.sel = null; rebuildGraph(); renderDetail(); renderSide();
+  if(state.view === 'list') renderList();
+}
+async function enterJournal(name, fmap){
+  showApp();
+  state.field = null; state.sf = ''; state.topic = ''; state.venue = name;
+  const sel = document.getElementById('fsel'); if(sel) sel.value = '';
+  const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
+  const fids = Object.keys(fmap || {});
+  await Promise.all(fids.map(f => loadShard(f).catch(e => console.log(e))));
+  state.graphIds.clear();
+  poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
   state.sel = null; rebuildGraph(); renderDetail(); renderSide();
   if(state.view === 'list') renderList();
 }
@@ -767,6 +859,8 @@ function poolWorks(){
   let arr = state.field
     ? (Array.isArray(state.field) ? WORKS.filter(w => state.field.indexOf(w.f) >= 0) : WORKS.filter(w => w.f === state.field))
     : WORKS;
+  if(state.sf) arr = arr.filter(w => w.sf === state.sf);
+  if(state.venue) arr = arr.filter(w => w.v === state.venue);
   if(state.topic) arr = arr.filter(w => w.tpid === state.topic);
   return arr;
 }
@@ -802,7 +896,7 @@ function loadShard(fid){
   document.getElementById('nfield').textContent = F.list.length + ' 个';
   sel.onchange = async () => {
     state.field = sel.value;
-    state.topic = '';
+    state.topic = ''; state.sf = ''; state.venue = '';
     const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
     if(state.field){
       try{ await loadShard(state.field); }catch(e){ console.log(e); }
