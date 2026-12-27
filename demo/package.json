@@ -22,6 +22,7 @@
       "index.html",
       "data.js",
       "data/**/*",
+      "intro.mp4",
       "lib/**/*",
       "icon.png",
       "icon.ico",

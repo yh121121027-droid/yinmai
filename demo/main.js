@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 
 app.commandLine.appendSwitch('enable-precise-memory-info');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -63,7 +64,7 @@ function createWindow() {
           console.log('shot fail', e);
         }
         app.quit();
-      }, 4000);
+      }, parseInt(process.env.YM_SHOT_AT || '4000', 10));
     });
   }
 }

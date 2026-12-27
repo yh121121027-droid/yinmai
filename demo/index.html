@@ -175,6 +175,9 @@ main{flex:1;display:flex;min-height:0}
 .lvw .t{font-size:13px;flex:1}
 .lvw .m{font-size:11.5px;color:var(--muted);margin-top:2px}
 .lvw .lvdelw{border:1px solid var(--line);background:#fff;border-radius:6px;font-size:11.5px;padding:3px 8px;cursor:pointer;color:var(--muted)}
+#lvmap{display:block;width:100%;height:420px;margin-bottom:8px}
+#lvmap .lvb{cursor:pointer}
+#lvmap .lvb text{pointer-events:none;font-family:"Times New Roman","SimHei","黑体",sans-serif}
 /* ---- 弹窗 / toast ---- */
 #dlg{position:fixed;inset:0;z-index:500;background:#00000066;display:none;align-items:center;justify-content:center}
 #dlgbox{width:360px;background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 20px 60px #1c203055}
@@ -198,6 +201,12 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 .xball circle{filter:drop-shadow(0 2px 4px #1c203020)}
 #fvhead h2{font-size:18px}
 #fvhead .tip{font-size:12.5px}
+
+/* ---- 开场动画 ---- */
+#intro{position:fixed;inset:0;z-index:400;background:#fff;display:flex;align-items:center;justify-content:center;
+  transition:opacity .4s ease}
+#intro.fade{opacity:0;pointer-events:none}
+#intro video{height:100%;max-height:100vh;max-width:100%;object-fit:contain;background:#fff}
 </style>
 </head>
 <body>
@@ -268,6 +277,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
           <button id="lvdel" class="libbtn">删除文库</button>
           <input type="file" id="lvfile" multiple accept=".pdf,.zip,.txt,.md" style="display:none"/>
         </div>
+        <svg id="lvmap"></svg>
         <div id="lvworks"></div>
       </div>
     </div>
@@ -280,6 +290,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
   <div id="dlgbtns"><button id="dlgcancel">取消</button><button id="dlgok">确定</button></div>
 </div></div>
 <div id="toast"></div>
+<div id="intro"><video id="introVid" src="intro.mp4" playsinline></video></div>
 <div id="login">
   <div class="logincard">
     <img src="icon.png" alt="科研狗"/>
@@ -1191,6 +1202,62 @@ function renderLibMain(){
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
   box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
+  drawLibMap(L);
+}
+function drawLibMap(L){
+  const svg = document.getElementById('lvmap');
+  if(!svg) return;
+  const wRect = svg.getBoundingClientRect();
+  const W = Math.max(700, Math.round(wRect.width) || 900), H = 420;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.innerHTML = '';
+  const NSX = 'http://www.w3.org/2000/svg';
+  const ns = x => document.createElementNS(NSX, x);
+  if(!L.works.length) return;
+  const PAL = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
+  const ws = L.works.slice(0, 80);
+  const maxC = Math.max.apply(null, ws.map(w=>w.c||0));
+  const items = ws.map(w => {
+    const c = w.c || 0;
+    const r = ws.length === 1 ? 64 : (20 + 24 * Math.sqrt((c + 1) / (maxC + 1)));
+    const label = (w.t || '未命名').slice(0, 24);
+    return {w, r, label, R: Math.max(r + 26, _tw(label, 12.5) / 2 + 12)};
+  });
+  items.sort((a,b)=>b.R - a.R);
+  const cx = W/2, cy = H/2, placed = [];
+  for(const it of items){
+    let ok = false;
+    for(let k=0;k<12000;k++){
+      const ang = k*0.33, rad = 6 + k*0.8;
+      const x = cx + Math.cos(ang)*rad*1.5, y = cy + Math.sin(ang)*rad*0.9;
+      if(x - it.R < 4 || x + it.R > W - 4 || y - it.R < 6 || y + it.R > H - 6) continue;
+      if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + 4)){ it.x = x; it.y = y; placed.push(it); ok = true; break; }
+    }
+    if(!ok){
+      for(let k=0;k<6000 && !ok;k++){
+        const x = 6 + Math.random() * (W - 12), y = 8 + Math.random() * (H - 16);
+        if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + 4)){ it.x = x; it.y = y; placed.push(it); ok = true; }
+      }
+    }
+  }
+  placed.forEach((it, i) => {
+    const gg = ns('g'); gg.setAttribute('class', 'lvb');
+    const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
+    c.setAttribute('fill', PAL[i % PAL.length]); c.setAttribute('fill-opacity', .92); c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', 2.5);
+    gg.appendChild(c);
+    const t1 = ns('text'); t1.textContent = it.label;
+    t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 15); t1.setAttribute('text-anchor', 'middle');
+    t1.setAttribute('font-size', 12.5); t1.setAttribute('font-weight', '600'); t1.setAttribute('fill', '#1c2030');
+    t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', '#fff'); t1.setAttribute('stroke-width', '4');
+    gg.appendChild(t1);
+    const t2 = ns('text'); t2.textContent = (it.w.y || '—') + (it.w.c ? ' · 被引 ' + fmtC(it.w.c) : '');
+    t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 30); t2.setAttribute('text-anchor', 'middle');
+    t2.setAttribute('font-size', 10.5); t2.setAttribute('fill', '#5f6884');
+    t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#fff'); t2.setAttribute('stroke-width', '3');
+    gg.appendChild(t2);
+    gg.onclick = () => openLibGraph(L.id, it.w.i);
+    svg.appendChild(gg);
+  });
 }
 
 document.getElementById('btnlib').onclick = () => openLibView();
@@ -1392,8 +1459,28 @@ async function importFiles(files){
   toast('导入完成：成功 ' + ok + ' 篇，失败 ' + bad + ' 篇' + (badNames.length ? '（' + badNames.slice(0,3).join('、') + '）' : ''));
 }
 
+
+/* ---- 开场动画：播 3 秒后进登录页；点击可跳过；出错直接进 ---- */
+let _introDone = false;
+function endIntro(){
+  if(_introDone) return; _introDone = true;
+  const box = document.getElementById('intro');
+  if(box){ box.classList.add('fade'); setTimeout(()=>{ box.style.display='none'; }, 420); }
+  if(!state.user) showLogin();
+}
+function startIntro(){
+  const box = document.getElementById('intro'), v = document.getElementById('introVid');
+  if(!box || !v){ showLogin(); return; }
+  box.addEventListener('click', endIntro);
+  v.addEventListener('ended', endIntro);
+  v.addEventListener('error', endIntro);
+  try{ const pr = v.play(); if(pr && pr.catch) pr.catch(()=>{ /* 自动播放被拦：直接进 */ endIntro(); }); }
+  catch(e){ endIntro(); }
+  setTimeout(endIntro, 4500);   // 保险丝
+}
+
 updateCountLabels();
-showLogin();
+startIntro();
 </script>
 </body>
 </html>
