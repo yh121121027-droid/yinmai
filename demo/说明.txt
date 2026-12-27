@@ -1,0 +1,63 @@
+引脉 Demo（桌面版）
+==================
+
+怎么启动
+--------
+双击「启动.bat」。窗口 1480×920，最小 1000×620。
+
+（可选）查询服务：双击 ..\server\启动服务端.bat（监听 127.0.0.1:8791）。
+  服务端起来后，顶栏右上角显示「● 查询服务在线」，点开某篇详情时会补出集合外的参考文献；
+  没起就显示「○ 离线（内置包）」，只用 data.js 里的数据，不报错。
+
+若提示找不到 Electron 运行时：在该文件夹里运行
+  npm install --registry=https://registry.npmmirror.com
+（Electron 二进制若下载失败，可从 npmmirror 镜像手动下载
+ electron-v33.4.11-win32-x64.zip 解压到 node_modules/electron/dist）
+
+文件
+----
+index.html  界面（图谱 / 列表 / 详情 / 主题下拉 / 在线徽章，无框架，原生 JS + SVG）
+data.js     数据：3400 篇 · 5 个核科学主题
+main.js     Electron 主进程（窗口、外链、YM_SHOT 截图自检、YM_EVAL 脚本自检）
+package.json
+启动.bat    启动器（清 ELECTRON_RUN_AS_NODE 后拉起 electron）
+
+数据怎么来的
+------------
+OpenAlex（CC0）：5 个核科学主题各取被引前 600（T10597 实际 1000，含早先存量）
+  T10597 Nuclear reactor physics and engineering   1000
+  T11242 Nuclear Materials and Properties           600
+  T10346 Magnetic confinement fusion research       600
+  T12299 Radiation Shielding Materials Analysis     600
+  T12560 Nuclear Engineering Thermal-Hydraulics     600
+合计 3400 篇；1523 篇有摘要（45%，OpenAlex 本来就有一半论文没有摘要）；
+集合内引用边 18909 条；
+文本相似边 16944 条（标题+摘要，词级 TF-IDF 余弦，每篇取前 5 且 ≥0.12）；
+作者清单：出现次数最多的前 80 位。
+服务端额外有 1975 篇「被引但不在集合内」的高频参考文献（works 共 5375 篇，仅在线时可用）。
+抓数与构建脚本在 ..\pipeline\，见其中的 README.md。
+
+界面用法
+--------
+左栏：主题下拉（全部主题 3400 + 5 个主题）；热门论文 TOP 30（按被引）；作者 TOP 20。
+中栏：图谱。节点大小＝被引次数，颜色按年份（紫→青绿）。灰实线＝文本相似，橙实线＝引用。
+      点节点选中并高亮邻居；空白处点取消；滚轮缩放；拖拽平移；点节点可拖动。
+      列表视图：前 400 行，点行选中。
+右栏：详情——年份、被引、期刊、作者、DOI、摘要；六种展开：
+      相似文献 / 参考文献 / 被引 / 同作者 / 更早 / 更晚，点条目把论文加进图谱；
+      「全加进图谱」一次加 8 篇。
+顶部：搜索标题与作者；右上是 图谱 / 列表 切换 和 服务端状态徽章。
+
+自检（不用手点）
+----------------
+YM_SHOT=路径                 载入 4 秒后截图并退出
+YM_EVAL=一段JS               载入 2.5 秒后执行并打印 EVAL_RESULT
+YM_EVAL_FILE=js文件          同上，从文件读（方便多行）
+例：set YM_EVAL_FILE=tests\smoke.js && node_modules\electron\dist\electron.exe .
+
+当前进度
+--------
+已完成：数据（3400 篇 / 5 主题 / 1523 摘要）、界面、Electron 桌面壳、启动器、
+        主题下拉、服务端接入（在线/离线双路 + 徽章）、截图与脚本自检。
+还没做：全量交互回归（主要路径已脚本测过）、打包 .exe、开仓库（AGPL-3.0）、
+        搜索接 Meilisearch。

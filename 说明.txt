@@ -1,0 +1,22 @@
+引脉 · 项目说明
+================
+
+「引脉」是一个文献关系图谱工具：把论文之间的引用、相似、同作者关系画成一张图。
+本地优先：桌面端离线可用；可选接本地查询服务（DuckDB + Parquet + HTTP）做在线补充。
+个人版免费开源，许可证 AGPL-3.0（见 LICENSE）。
+
+一、目录
+--------
+demo/      Electron 桌面端（3400 篇 · 5 个核科学主题）——见 demo/说明.txt
+server/    查询层原型（DuckDB + Parquet + HTTP API）——见 server/README.md
+pipeline/  数据抓取与构建脚本（含中间数据）——见 pipeline/README.md
+README.md  项目入口
+LICENSE    AGPL-3.0
+
+二、怎么跑
+----------
+见 README.md 的「快速开始」「自检」。
+
+三、数据
+--------
+OpenAlex（CC0）公开数据；引用计数、参考文献、主题分类均来自 OpenAlex。

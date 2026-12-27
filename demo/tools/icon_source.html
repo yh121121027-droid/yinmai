@@ -1,0 +1,137 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#ffffff}</style></head>
+<body>
+<svg id="s" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="fur" cx="42%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#f7f8fb"/>
+      <stop offset="100%" stop-color="#d9dee6"/>
+    </radialGradient>
+    <radialGradient id="ear" cx="50%" cy="28%" r="82%">
+      <stop offset="0%" stop-color="#fbfcfd"/>
+      <stop offset="100%" stop-color="#cfd5df"/>
+    </radialGradient>
+    <linearGradient id="coat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e2e7ee"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff5f66"/>
+      <stop offset="55%" stop-color="#e33a41"/>
+      <stop offset="100%" stop-color="#a81d23"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6cb8ff"/>
+      <stop offset="100%" stop-color="#1a6bd4"/>
+    </linearGradient>
+    <radialGradient id="nose" cx="38%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#5a5f6a"/>
+      <stop offset="45%" stop-color="#24272d"/>
+      <stop offset="100%" stop-color="#08090b"/>
+    </radialGradient>
+    <radialGradient id="iris" cx="45%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#8ee19b"/>
+      <stop offset="65%" stop-color="#2f9350"/>
+      <stop offset="100%" stop-color="#155c30"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eef5fc"/>
+      <stop offset="100%" stop-color="#cfe0f0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f6fb"/>
+      <stop offset="100%" stop-color="#c6d3e1"/>
+    </linearGradient>
+    <ellipse id="shadow" cx="256" cy="470" rx="170" ry="26" fill="#b9c2cf" opacity="0.35"/>
+  </defs>
+
+  <!-- 地面影子 -->
+  <use href="#shadow"/>
+
+  <!-- 耳朵 -->
+  <ellipse cx="122" cy="252" rx="62" ry="150" fill="url(#ear)" transform="rotate(-7 122 252)"/>
+  <ellipse cx="390" cy="252" rx="62" ry="150" fill="url(#ear)" transform="rotate(7 390 252)"/>
+
+  <!-- 身体（白大褂） -->
+  <rect x="138" y="372" width="236" height="160" rx="34" fill="url(#coat)" stroke="#c3ccd8" stroke-width="3"/>
+  <!-- 领口 -->
+  <path d="M206 380 L256 452 L306 380" fill="none" stroke="#b9c4d2" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M206 380 L192 446" fill="none" stroke="#b9c4d2" stroke-width="4"/>
+  <path d="M306 380 L320 446" fill="none" stroke="#b9c4d2" stroke-width="4"/>
+  <!-- 扣子 -->
+  <circle cx="256" cy="478" r="7" fill="#b9c4d2"/>
+  <circle cx="256" cy="510" r="7" fill="#b9c4d2"/>
+  <!-- 口袋 -->
+  <rect x="158" y="462" width="62" height="48" rx="8" fill="none" stroke="#b9c4d2" stroke-width="4"/>
+
+  <!-- 头 -->
+  <ellipse cx="256" cy="212" rx="138" ry="148" fill="url(#fur)"/>
+  <!-- 吻部 -->
+  <ellipse cx="228" cy="305" rx="92" ry="66" fill="#fcfdfe"/>
+  <!-- 鼻 -->
+  <ellipse cx="212" cy="284" rx="50" ry="38" fill="url(#nose)"/>
+  <ellipse cx="194" cy="268" rx="16" ry="10" fill="#8a8f9a" opacity="0.55"/>
+  <!-- 嘴（笑） -->
+  <path d="M196 342 Q 240 396 306 352" fill="none" stroke="#3a3f47" stroke-width="7" stroke-linecap="round"/>
+  <path d="M306 352 Q 314 344 318 334" fill="none" stroke="#3a3f47" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- 眼镜（先底再框）-->
+  <circle cx="196" cy="188" r="60" fill="#ffffff" opacity="0.55"/>
+  <circle cx="318" cy="188" r="60" fill="#ffffff" opacity="0.55"/>
+  <circle cx="196" cy="188" r="60" fill="none" stroke="#15171b" stroke-width="12"/>
+  <circle cx="318" cy="188" r="60" fill="none" stroke="#15171b" stroke-width="12"/>
+  <rect x="238" y="176" width="40" height="16" rx="6" fill="#15171b" opacity="0"/>
+  <path d="M256 184 h2" stroke="#15171b" stroke-width="12"/>
+  <path d="M136 176 L100 166" stroke="#15171b" stroke-width="10" stroke-linecap="round"/>
+  <path d="M378 176 L414 166" stroke="#15171b" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- 眼睛 -->
+  <ellipse cx="196" cy="190" rx="33" ry="29" fill="#ffffff"/>
+  <ellipse cx="318" cy="190" rx="33" ry="29" fill="#ffffff"/>
+  <circle cx="200" cy="192" r="22" fill="url(#iris)"/>
+  <circle cx="322" cy="192" r="22" fill="url(#iris)"/>
+  <circle cx="200" cy="192" r="10" fill="#0d1013"/>
+  <circle cx="322" cy="192" r="10" fill="#0d1013"/>
+  <circle cx="193" cy="183" r="6" fill="#ffffff" opacity="0.95"/>
+  <circle cx="315" cy="183" r="6" fill="#ffffff" opacity="0.95"/>
+  <!-- 眼皮（半睁，聪明神气） -->
+  <path d="M164 182 Q 196 168 228 182" fill="none" stroke="#20232a" stroke-width="5" stroke-linecap="round"/>
+  <path d="M286 182 Q 318 168 350 182" fill="none" stroke="#20232a" stroke-width="5" stroke-linecap="round"/>
+  <!-- 眉毛 -->
+  <path d="M164 116 Q 196 102 228 116" fill="none" stroke="#5b6069" stroke-width="6" stroke-linecap="round"/>
+  <path d="M286 116 Q 318 102 350 116" fill="none" stroke="#5b6069" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- 红领结 -->
+  <path d="M186 372 L186 438 L256 405 Z" fill="url(#red)"/>
+  <path d="M326 372 L326 438 L256 405 Z" fill="url(#red)"/>
+  <ellipse cx="256" cy="405" rx="18" ry="17" fill="#c22b31" stroke="#8f1e23" stroke-width="2"/>
+
+  <!-- 试管 -->
+  <rect x="396" y="246" width="60" height="230" rx="28" fill="url(#glass)" stroke="#a9bbcf" stroke-width="4"/>
+  <rect x="404" y="306" width="44" height="164" rx="22" fill="url(#blue)"/>
+  <ellipse cx="426" cy="306" rx="22" ry="8" fill="#8fc6ff"/>
+  <circle cx="414" cy="372" r="5" fill="#cfe6ff" opacity="0.9"/>
+  <circle cx="434" cy="414" r="4" fill="#cfe6ff" opacity="0.85"/>
+  <circle cx="420" cy="440" r="3.5" fill="#cfe6ff" opacity="0.8"/>
+  <rect x="390" y="234" width="72" height="24" rx="10" fill="url(#rim)" stroke="#a9bbcf" stroke-width="4"/>
+
+  <!-- 爪（握着试管） -->
+  <ellipse cx="422" cy="392" rx="46" ry="40" fill="url(#fur)" stroke="#b8c1cd" stroke-width="3"/>
+  <path d="M404 378 Q 424 392 446 380" fill="none" stroke="#b8c1cd" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<script>
+(async () => {
+  const svg = document.getElementById('s');
+  const str = new XMLSerializer().serializeToString(svg);
+  const b64 = btoa(unescape(encodeURIComponent(str)));
+  const img = new Image();
+  img.src = 'data:image/svg+xml;base64,' + b64;
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 1024;
+  c.getContext('2d').drawImage(img, 0, 0, 1024, 1024);
+  window.__png = c.toDataURL('image/png');
+})();
+</script>
+</body></html>

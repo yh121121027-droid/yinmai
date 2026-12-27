@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>引脉 · 文献关系图谱 Demo</title>
+<link rel="icon" href="icon.png"/>
+<style>
+:root{
+  --bg:#f6f7fb; --panel:#fff; --line:#e7e9f0; --text:#1c2030; --muted:#7b839b;
+  --accent:#6c5ce7; --soft:#eef0ff; --hover:#f2f3f9;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  color:var(--text);background:var(--bg);overflow:hidden;-webkit-font-smoothing:antialiased}
+#app{display:flex;flex-direction:column;height:100%}
+
+#topbar{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:16px;padding:0 16px;
+  background:var(--panel);border-bottom:1px solid var(--line);z-index:20}
+.brand{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+.logo{width:30px;height:30px;display:flex;align-items:center;justify-content:center}
+.logo svg{width:30px;height:30px;display:block}
+.brand h1{font-size:15px;margin:0;font-weight:650}
+.brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:.4px}
+.searchwrap{position:relative;flex:1;max-width:520px;margin:0 auto}
+#q{width:100%;height:32px;border:1px solid var(--line);border-radius:9px;padding:0 12px;
+  background:#f5f6fa;font:inherit;color:var(--text);outline:none}
+#q:focus{background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px #6c5ce71a}
+#qres{position:absolute;top:36px;left:0;right:0;background:#fff;border:1px solid var(--line);
+  border-radius:10px;box-shadow:0 12px 32px #1c20301c;max-height:340px;overflow:auto;display:none;z-index:40}
+#qres .qi{padding:8px 12px;cursor:pointer;border-bottom:1px solid #f2f3f8}
+#qres .qi:hover{background:var(--soft)}
+#qres .qi b{font-weight:600;font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#qres .qi span{font-size:11px;color:var(--muted)}
+.tabs{margin-left:auto;display:flex;background:#f2f3f9;border-radius:9px;padding:3px;gap:2px}
+.tabs button{border:0;background:transparent;font:inherit;color:var(--muted);padding:5px 12px;
+  border-radius:7px;cursor:pointer}
+.tabs button.on{background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 3px #1c203018}
+
+main{flex:1;display:flex;min-height:0}
+#side{width:280px;flex:0 0 280px;background:var(--panel);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0}
+.sidehead{padding:12px 16px 6px;display:flex;align-items:baseline;gap:8px}
+.sidehead h2{margin:0;font-size:11px;letter-spacing:1px;color:var(--muted);font-weight:600}
+.sidehead .n{font-size:11px;color:#a3a9bd}
+.sidelist{overflow:auto;padding:0 8px 8px;flex:1}
+.hot{display:flex;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;align-items:flex-start}
+.hot:hover{background:var(--hover)}
+.hot .rk{font-size:10.5px;color:#a3a9bd;width:16px;text-align:right;flex:0 0 16px;padding-top:1px}
+.hot .tt{font-size:12px;line-height:1.4}
+.hot .mt{font-size:10.5px;color:var(--muted);margin-top:1px}
+.aurow{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:7px;cursor:pointer;font-size:12px}
+.aurow:hover{background:var(--hover)}
+.aurow .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aurow .ct{font-size:10.5px;color:var(--muted)}
+
+#stage{flex:1;position:relative;min-width:0;background:var(--bg)}
+#crumb{position:absolute;left:16px;top:12px;z-index:5;font-size:12px;color:var(--muted)}
+#crumb b{color:var(--text)}
+#zoomctl{position:absolute;right:14px;top:10px;z-index:5;display:flex;gap:4px}
+#zoomctl button{width:28px;height:28px;border:1px solid var(--line);background:#fff;border-radius:7px;
+  cursor:pointer;color:#4a5170;font-size:13px}
+#zoomctl button:hover{border-color:var(--accent);color:var(--accent)}
+#graph{width:100%;height:100%;display:block;cursor:grab}
+#graph.dragging{cursor:grabbing}
+.node{cursor:pointer}
+.node text{pointer-events:none;user-select:none;font-family:"Segoe UI","Microsoft YaHei",sans-serif;
+  paint-order:stroke;stroke:#f6f7fb;stroke-width:2.6px;stroke-linejoin:round}
+.edge{stroke:#c9cde0;stroke-opacity:.5}
+.edge.cit{stroke:#f0a640;stroke-opacity:.75}
+.edge.hl{stroke:var(--accent);stroke-opacity:.95}
+.node.fade,.edge.fade{opacity:.1}
+#legend{position:absolute;left:16px;bottom:14px;background:#ffffffd9;backdrop-filter:blur(6px);
+  border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:12px;flex-wrap:wrap;z-index:5}
+#legend .lg{display:flex;align-items:center;gap:5px;font-size:11px;color:#5c6480}
+#legend .lg i{width:10px;height:3px;border-radius:2px;display:inline-block}
+#hint{position:absolute;right:16px;bottom:14px;font-size:11px;color:#a3a9bd;z-index:5}
+#tip{position:fixed;pointer-events:none;background:#1c2030;color:#fff;font-size:11.5px;
+  padding:6px 9px;border-radius:7px;max-width:400px;z-index:99;display:none;box-shadow:0 8px 24px #0003}
+#listview{position:absolute;inset:0;overflow:auto;padding:48px 18px 18px;display:none}
+#listview table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);
+  border-radius:10px;overflow:hidden;table-layout:fixed}
+#listview th{text-align:left;font-size:11px;color:var(--muted);font-weight:600;padding:8px 10px;
+  background:#fafbfe;border-bottom:1px solid var(--line);position:sticky;top:0}
+#listview td{padding:7px 10px;border-bottom:1px solid #f2f3f8;font-size:12px;overflow:hidden;
+  white-space:nowrap;text-overflow:ellipsis}
+#listview tr{cursor:pointer}
+#listview tr:hover td{background:#fafbff}
+
+#detail{width:340px;flex:0 0 340px;background:var(--panel);border-left:1px solid var(--line);
+  overflow:auto;padding:0 0 24px}
+#detail .dhead{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+#detail .badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.badge{font-size:10.5px;padding:2px 7px;border-radius:5px;background:#eef0f8;color:#5c6480}
+.badge.b-y{background:#eef0ff;color:#5a4bd1}
+#detail h2{font-size:14px;margin:0 0 6px;line-height:1.4;word-break:break-word}
+#detail .au{font-size:11.5px;color:#4a5170;line-height:1.5}
+#detail .au span{cursor:pointer;color:#5a4bd1}
+#detail .meta{font-size:11px;color:var(--muted);margin-top:5px}
+#detail .sec{padding:11px 16px 0}
+#detail .sec h3{margin:0 0 6px;font-size:11px;letter-spacing:.6px;color:var(--muted);font-weight:600;
+  display:flex;align-items:center;gap:6px}
+#detail .sec h3 .cnt{font-weight:400;color:#a3a9bd}
+#detail .sec h3 .addall{margin-left:auto;font-size:10.5px;color:var(--accent);cursor:pointer;letter-spacing:0}
+#detail .abs{font-size:12px;color:#3c4360;line-height:1.65;max-height:130px;overflow:auto}
+.ritem{padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:flex-start}
+.ritem:hover{background:var(--hover)}
+.ritem .t{flex:1;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ritem .m{font-size:10.5px;color:var(--muted);flex:0 0 auto}
+.ritem .pct{font-size:10.5px;color:var(--accent);width:34px;text-align:right;flex:0 0 34px}
+.smallrow{padding:4px 0;font-size:12px;cursor:pointer;color:#3c4360;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smallrow:hover{color:var(--accent)}
+.smallrow span{color:#a3a9bd;font-size:10.5px;margin-left:6px}
+.stats{display:flex;gap:8px;padding:14px 16px}
+.stat{flex:1;background:#f7f8fd;border-radius:10px;padding:10px}
+.stat b{display:block;font-size:17px;color:var(--accent)}
+.stat span{font-size:10.5px;color:var(--muted)}
+.notice{font-size:11.5px;color:#8a91a8;padding:10px 16px;line-height:1.7}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#d5d9e6;border-radius:6px;border:2px solid #fff}
+@media (max-width:1100px){ #side{width:230px;flex-basis:230px} #detail{width:290px;flex-basis:290px} }
+@media (max-width:900px){ #detail{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-8px 0 30px #0002} #side{display:none} }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><div class="logo" title="科研狗"><img src="icon.png" alt="科研狗" style="width:30px;height:30px;display:block"/></div>
+      <div><h1>引脉 · Demo</h1><small>文献关系图谱 · 核科学与核工程 · 5 个主题</small></div></div>
+    <div class="searchwrap">
+      <input id="q" placeholder="搜索论文标题（如 ENDF、reactor、burnup）…" autocomplete="off"/>
+      <div id="qres"></div>
+    </div>
+    <span id="srvbadge" style="font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 9px;white-space:nowrap">○ 离线（内置包）</span>
+    <nav class="tabs">
+      <button data-v="graph" class="on">图谱</button>
+      <button data-v="list">列表</button>
+    </nav>
+  </header>
+  <main>
+    <aside id="side">
+      <div class="sidehead"><h2>主题</h2><span class="n" id="ntopic"></span></div>
+      <select id="tpsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
+      <div class="sidehead"><h2>热门论文 TOP 30</h2><span class="n" id="nhot"></span></div>
+      <div class="sidelist" id="hotlist" style="flex:1.2"></div>
+      <div class="sidehead"><h2>作者 TOP 20</h2><span class="n" id="nau"></span></div>
+      <div class="sidelist" id="aulist" style="flex:0.8"></div>
+    </aside>
+    <section id="stage">
+      <div id="crumb">图谱 · 已载入 <b id="nload">0</b> 篇</div>
+      <div id="zoomctl"><button id="zin">＋</button><button id="zout">－</button><button id="zfit">⤢</button></div>
+      <svg id="graph"></svg>
+      <div id="listview"></div>
+      <div id="legend">
+        <div class="lg"><i style="background:#c9cde0"></i>文本相似</div>
+        <div class="lg"><i style="background:#f0a640"></i>引用关系</div>
+        <div class="lg" style="color:#a3a9bd">节点大小＝被引次数 · 颜色按年份</div>
+      </div>
+      <div id="hint">点击节点看详情 · 右侧列表可把论文加进图谱 · 滚轮缩放 · 拖拽移动</div>
+      <div id="tip"></div>
+    </section>
+    <aside id="detail"></aside>
+  </main>
+</div>
+<script src="data.js"></script>
+<script>
+"use strict";
+const WORKS = KB.works, META = KB.meta;
+const byId = new Map();
+WORKS.forEach(w => byId.set(w.i, w));
+const authorWorks = new Map();
+WORKS.forEach(w => w.au.forEach(([aid, nm]) => {
+  if(!aid) return;
+  if(!authorWorks.has(aid)) authorWorks.set(aid, []);
+  authorWorks.get(aid).push(w.i);
+}));
+
+const state = { view:'graph', sel:null, graphIds:new Set(), hover:null, topic:'' };
+
+/* ---------- 本地查询服务（可选）：连上就联网展开，连不上就用内置包 ---------- */
+const SRV = { base: 'http://127.0.0.1:8791', ok: false };
+function setBadge(){
+  const b = document.getElementById('srvbadge'); if(!b) return;
+  b.textContent = SRV.ok ? '● 查询服务在线' : '○ 离线（内置包）';
+  b.style.color = SRV.ok ? '#1f9d55' : 'var(--muted)';
+  b.style.borderColor = SRV.ok ? '#bfe6cd' : 'var(--line)';
+}
+function srvAdapt(r){
+  return { i:r.id, t:String(r.title||''), y:r.year||0, c:r.cited||0, v:r.venue||'',
+           tpid:r.tpid||'', tp:'', doi:r.doi||'', a:r.abstract||'', r:[], ce:[], s:[], au:[], remote:true };
+}
+function srvMerge(list){
+  let add = 0;
+  (list||[]).forEach(r => { if(r && r.id && !byId.has(r.id)){ const w = srvAdapt(r); byId.set(w.i, w); WORKS.push(w); add++; } });
+  return add;
+}
+async function srvGet(path){
+  try{
+    const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 1800);
+    const r = await fetch(SRV.base + path, {signal: ctl.signal});
+    clearTimeout(t);
+    if(!r.ok) throw new Error('http ' + r.status);
+    const j = await r.json();
+    if(!SRV.ok){ SRV.ok = true; setBadge(); }
+    return j;
+  }catch(e){ if(SRV.ok){ SRV.ok = false; setBadge(); } return null; }
+}
+async function srvExpand(id){
+  const rel = await srvGet('/rels?id=' + encodeURIComponent(id) + '&limit=30');
+  if(!rel) return 0;
+  let add = 0;
+  add += srvMerge(rel.refs); add += srvMerge(rel.cites); add += srvMerge(rel.sims);
+  const w = byId.get(id); if(!w) return add;
+  if(rel.refs && rel.refs.length) w.r = rel.refs.map(x=>x.id);
+  if(rel.cites && rel.cites.length) w.ce = rel.cites.map(x=>x.id);
+  if(rel.sims && rel.sims.length) w.s = rel.sims.map(x=>[x.id, x.sim||0]);
+  w.srv = true;
+  if(state.sel === id) renderDetail();
+  return add;
+}
+srvGet('/health');
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* 年份配色 */
+let minY = 2100, maxY = 1900;
+WORKS.forEach(w => { if(w.y){ minY = Math.min(minY, w.y); maxY = Math.max(maxY, w.y); } });
+function yearColor(y){
+  if(!y) return '#94a3b8';
+  const t = (y - minY) / Math.max(1, maxY - minY);
+  const hue = 255 - t * 200;   // 紫 -> 青绿
+  return `hsl(${hue}, 62%, ${48 + t*6}%)`;
+}
+function fmtC(n){ return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n); }
+
+/* ---------- 左侧 ---------- */
+function renderSide(){
+  const pool = state.topic ? WORKS.filter(w=>w.tpid===state.topic) : WORKS;
+  const hot = pool.slice().sort((a,b)=>b.c-a.c).slice(0,30);
+  $('#nhot').textContent = WORKS.length + ' 篇';
+  $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot" data-id="${w.i}">
+      <div class="rk">${i+1}</div>
+      <div><div class="tt">${esc(w.t)}</div>
+      <div class="mt">${w.y||'—'} · 被引 ${fmtC(w.c)}</div></div></div>`).join('');
+  $('#hotlist').querySelectorAll('.hot').forEach(el => el.onclick = () => { addToGraph(el.dataset.id); select(el.dataset.id); });
+
+  const aus = (KB.authors||[]).slice(0,20);
+  $('#nau').textContent = (KB.authors||[]).length + ' 位';
+  $('#aulist').innerHTML = aus.map(a=>`<div class="aurow" data-a="${a.id}" title="${esc(a.name)}">
+      <span class="nm">${esc(a.name)}</span><span class="ct">${a.n}</span></div>`).join('');
+  $('#aulist').querySelectorAll('.aurow').forEach(el => el.onclick = () => {
+    const ids = authorWorks.get(el.dataset.a) || [];
+    ids.slice(0,8).forEach(addToGraph);
+    if(ids.length){ select(ids[0]); }
+  });
+}
+
+/* ---------- 图 ---------- */
+const svg = $('#graph'), NS = 'http://www.w3.org/2000/svg';
+let G = { nodes:[], links:[], k:1, tx:0, ty:0, raf:0 };
+let viewG=null, edgeG=null, nodeG=null;
+
+function addToGraph(id){
+  if(state.graphIds.has(id)) return false;
+  state.graphIds.add(id);
+  return true;
+}
+
+function rebuildGraph(){
+  const ids = [...state.graphIds];
+  const nodes = ids.map(id => { const w = byId.get(id); return {id, w, r: 4 + Math.min(13, Math.log10((w.c||0)+1)*4.2)}; });
+  const idx = new Map(nodes.map((n,i)=>[n.id,i]));
+  const links = [];
+  const seen = new Set();
+  nodes.forEach(n => {
+    (n.w.s||[]).forEach(([j,wt]) => {
+      if(idx.has(j)){ const k = [n.id,j].sort().join('|'); if(!seen.has(k)){ seen.add(k); links.push({s:idx.get(n.id), t:idx.get(j), w:wt, kind:'sim'}); } }
+    });
+    (n.w.r||[]).forEach(j => {
+      if(idx.has(j)){ const k = n.id+'|'+j; if(!seen.has(k)){ seen.add(k); links.push({s:idx.get(n.id), t:idx.get(j), w:1, kind:'cit'}); } }
+    });
+  });
+  const W = svg.clientWidth || 900, H = svg.clientHeight || 600;
+  svg.innerHTML = '';
+  viewG = document.createElementNS(NS,'g'); svg.appendChild(viewG);
+  edgeG = document.createElementNS(NS,'g'); viewG.appendChild(edgeG);
+  nodeG = document.createElementNS(NS,'g'); viewG.appendChild(nodeG);
+  nodes.forEach((n,i) => {
+    const a = i / Math.max(1,nodes.length) * Math.PI*2;
+    n.x = W/2 + Math.cos(a)*Math.min(W,H)*0.18*(0.5+Math.random());
+    n.y = H/2 + Math.sin(a)*Math.min(W,H)*0.18*(0.5+Math.random());
+    n.vx=0; n.vy=0;
+  });
+  G = { nodes, links, k:1, tx:0, ty:0 };
+  G.linkEls = links.map(l => {
+    const el = document.createElementNS(NS,'line');
+    el.setAttribute('class','edge' + (l.kind==='cit' ? ' cit' : ''));
+    el.setAttribute('stroke-width', l.kind==='sim' ? Math.max(.8, l.w*2.6) : 1.1);
+    if(l.kind==='cit') el.setAttribute('stroke-dasharray','4 3');
+    edgeG.appendChild(el); return el;
+  });
+  G.nodeEls = nodes.map(n => {
+    const g = document.createElementNS(NS,'g'); g.setAttribute('class','node');
+    const c = document.createElementNS(NS,'circle');
+    c.setAttribute('r', n.r); c.setAttribute('fill', yearColor(n.w.y));
+    c.setAttribute('stroke','#fff'); c.setAttribute('stroke-width',1.4);
+    g.appendChild(c);
+    const t = document.createElementNS(NS,'text');
+    t.textContent = (n.w.t||'').slice(0, 28) + ((n.w.t||'').length>28?'…':'');
+    t.setAttribute('font-size', 9); t.setAttribute('fill', '#333a52');
+    t.setAttribute('text-anchor','middle'); t.setAttribute('dy', -n.r - 4);
+    t.setAttribute('opacity', .0);
+    g.appendChild(t);
+    g.dataset.id = n.id;
+    nodeG.appendChild(g);
+    return g;
+  });
+  $('#nload').textContent = nodes.length;
+  applyPos();
+  startSim();
+  updateHighlight();
+}
+
+function applyPos(){
+  G.nodes.forEach((n,i) => G.nodeEls[i].setAttribute('transform', `translate(${n.x},${n.y})`));
+  G.links.forEach((l,i) => {
+    const el = G.linkEls[i], a = G.nodes[l.s], b = G.nodes[l.t];
+    if(!a||!b) return;
+    el.setAttribute('x1', a.x); el.setAttribute('y1', a.y);
+    el.setAttribute('x2', b.x); el.setAttribute('y2', b.y);
+  });
+}
+function draw(){ if(viewG) viewG.setAttribute('transform', `translate(${G.tx},${G.ty}) scale(${G.k})`); }
+function fitView(){
+  if(!G.nodes.length) return;
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  G.nodes.forEach(n => { x0=Math.min(x0,n.x-n.r-14); x1=Math.max(x1,n.x+n.r+14); y0=Math.min(y0,n.y-n.r-14); y1=Math.max(y1,n.y+n.r+14); });
+  const W = svg.clientWidth||900, H = svg.clientHeight||600;
+  const bw = x1-x0, bh = y1-y0;
+  G.k = Math.min(1.4, Math.min(W/(bw+40), H/(bh+40)));
+  G.tx = (W-bw*G.k)/2 - x0*G.k; G.ty = (H-bh*G.k)/2 - y0*G.k;
+  draw();
+}
+function startSim(){
+  cancelAnimationFrame(G.raf);
+  const N = G.nodes.length; let alpha = 1;
+  const W = svg.clientWidth||900, H = svg.clientHeight||600;
+  const REP = N > 80 ? 700 : 2200;
+  const step = () => {
+    alpha *= 0.965;
+    for(let i=0;i<N;i++){
+      const a = G.nodes[i];
+      for(let j=i+1;j<N;j++){
+        const b = G.nodes[j];
+        let dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy;
+        if(d2<0.01){ d2=0.01; dx=Math.random()-.5; dy=Math.random()-.5; }
+        const d=Math.sqrt(d2), f=REP/d2*alpha;
+        a.vx -= dx/d*f; a.vy -= dy/d*f; b.vx += dx/d*f; b.vy += dy/d*f;
+      }
+      a.vx += (W/2-a.x)*0.0015*alpha; a.vy += (H/2-a.y)*0.002*alpha;
+    }
+    G.links.forEach(l => {
+      const a = G.nodes[l.s], b = G.nodes[l.t]; if(!a||!b) return;
+      const dx=b.x-a.x, dy=b.y-a.y, d=Math.sqrt(dx*dx+dy*dy)||.01;
+      const rest = 70 + a.r + b.r;
+      const f = (d-rest)*0.04*Math.min(1,alpha+.15)*(l.kind==='cit'?0.9:1);
+      a.vx += dx/d*f; a.vy += dy/d*f; b.vx -= dx/d*f; b.vy -= dy/d*f;
+    });
+    for(let i=0;i<N;i++){
+      const n = G.nodes[i]; n.vx*=.78; n.vy*=.78;
+      const sp = Math.hypot(n.vx,n.vy); if(sp>20){ n.vx*=20/sp; n.vy*=20/sp; }
+      n.x += n.vx; n.y += n.vy;
+      n.x = Math.max(20, Math.min(W-20, n.x)); n.y = Math.max(20, Math.min(H-20, n.y));
+    }
+    applyPos();
+    if(alpha>0.02) G.raf = requestAnimationFrame(step); else fitView();
+  };
+  G.raf = requestAnimationFrame(step);
+}
+
+function neighbors(id){
+  const set = new Set([id]);
+  const w = byId.get(id);
+  (w.s||[]).forEach(([j])=>set.add(j));
+  (w.r||[]).forEach(j=>set.add(j));
+  (w.ce||[]).forEach(j=>set.add(j));
+  return set;
+}
+function updateHighlight(){
+  if(!G.nodeEls) return;
+  if(!state.sel){
+    G.nodeEls.forEach(g=>g.classList.remove('fade'));
+    G.linkEls.forEach(g=>g.classList.remove('fade','hl'));
+    G.nodeEls.forEach(g=>{ const t=g.querySelector('text'); if(t) t.setAttribute('opacity', .0); });
+    return;
+  }
+  const near = neighbors(state.sel);
+  G.nodeEls.forEach((g,i)=>{
+    const id = G.nodes[i].id;
+    g.classList.toggle('fade', !near.has(id));
+    const t = g.querySelector('text');
+    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0);
+  });
+  G.linkEls.forEach((g,i)=>{
+    const l = G.links[i];
+    const on = (G.nodes[l.s].id===state.sel || G.nodes[l.t].id===state.sel);
+    g.classList.toggle('hl', on);
+    g.classList.toggle('fade', !on);
+  });
+}
+
+/* 交互 */
+(function(){
+  let dragId=null, panning=null, moved=false;
+  const toSvg = ev => { const r = svg.getBoundingClientRect(); return {x:(ev.clientX-r.left-G.tx)/G.k, y:(ev.clientY-r.top-G.ty)/G.k}; };
+  svg.addEventListener('mousedown', ev => {
+    const g = ev.target.closest('.node'); moved=false;
+    if(g) dragId = g.dataset.id;
+    else { panning={x:ev.clientX,y:ev.clientY,tx:G.tx,ty:G.ty}; svg.classList.add('dragging'); }
+  });
+  svg.addEventListener('mousemove', ev => {
+    if(!ev.buttons) return;
+    moved = true;
+    if(dragId){ const p=toSvg(ev), n=G.nodes.find(x=>x.id===dragId); if(n){ n.x=p.x; n.y=p.y; applyPos(); } }
+    else if(panning){ G.tx=panning.tx+(ev.clientX-panning.x); G.ty=panning.ty+(ev.clientY-panning.y); draw(); }
+  });
+  svg.addEventListener('mouseup', ev => {
+    if(dragId && !moved) select(dragId);
+    dragId=null;
+    if(panning){ panning=null; svg.classList.remove('dragging'); }
+  });
+  svg.addEventListener('click', ev => { if(!ev.target.closest('.node')){ state.sel=null; renderDetail(); updateHighlight(); } });
+  svg.addEventListener('wheel', ev => {
+    ev.preventDefault();
+    const r = svg.getBoundingClientRect(), mx=ev.clientX-r.left, my=ev.clientY-r.top;
+    const k0=G.k; G.k=Math.min(3, Math.max(.25, G.k*(ev.deltaY<0?1.12:.89)));
+    G.tx = mx-(mx-G.tx)*(G.k/k0); G.ty = my-(my-G.ty)*(G.k/k0); draw();
+  }, {passive:false});
+  $('#zin').onclick = ()=>{ G.k=Math.min(3,G.k*1.2); draw(); };
+  $('#zout').onclick = ()=>{ G.k=Math.max(.25,G.k*.83); draw(); };
+  $('#zfit').onclick = fitView;
+
+  svg.addEventListener('mousemove', ev => {
+    if(dragId||panning) return;
+    const g = ev.target.closest('.node'), tip=$('#tip');
+    if(g){ const w=byId.get(g.dataset.id);
+      tip.textContent = w.t.slice(0,120) + ' · ' + (w.y||'') + ' · 被引 ' + w.c;
+      tip.style.display='block';
+      tip.style.left = Math.min(window.innerWidth-430, ev.clientX+14)+'px';
+      tip.style.top = (ev.clientY+14)+'px';
+    } else tip.style.display='none';
+  });
+})();
+
+function select(id){
+  state.sel = id;
+  if(!state.graphIds.has(id)) { /* 已在图上；若从列表点进来则先加入 */ }
+  renderDetail(); updateHighlight();
+  srvExpand(id);
+}
+function addAndSelect(id){ addToGraph(id); if(state.view==='graph' && !G.nodes.find(n=>n.id===id)) rebuildGraph(); select(id); }
+
+/* ---------- 详情 ---------- */
+function renderDetail(){
+  const el = $('#detail');
+  if(!state.sel){ el.innerHTML = overviewHTML(); bindDetail(); return; }
+  const w = byId.get(state.sel);
+  el.innerHTML = workHTML(w);
+  bindDetail();
+}
+function overviewHTML(){
+  const top = WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,6);
+  return `<div class="dhead"><div class="badges"><span class="badge b-y">Demo</span></div>
+    <h2>文献关系图谱</h2>
+    <div class="meta">数据：OpenAlex 主题「${esc(META.topic)}」· ${META.n} 篇 · ${esc(META.source)}</div></div>
+  <div class="stats">
+    <div class="stat"><b>${META.n}</b><span>论文</span></div>
+    <div class="stat"><b>${WORKS.filter(w=>w.a).length}</b><span>有摘要</span></div>
+    <div class="stat"><b>${WORKS.reduce((s,w)=>s+(w.s||[]).length,0)}</b><span>相似边</span></div>
+  </div>
+  <div class="sec"><h3>怎么用</h3>
+    <div class="notice">左栏点一篇热门论文，或在上方搜索标题，论文会进入图谱；点图中任意节点看详情；右侧按「相似／参考文献／被引／同作者／更早／更晚」展开，点条目把它加进图谱。</div>
+  </div>
+  <div class="sec"><h3>被引最高的论文</h3>
+    ${top.map(d=>`<div class="smallrow" data-add="${d.i}">${esc(d.t.slice(0,90))}<span>${d.y} · 被引 ${fmtC(d.c)}</span></div>`).join('')}
+  </div>`;
+}
+function workHTML(w){
+  const au = (w.au||[]).map(([aid,nm])=>`<span data-a="${aid}">${esc(nm)}</span>`).join('、');
+  const sims = (w.s||[]).slice(0,5);
+  const refs = (w.r||[]).slice(0,8);
+  const ces = (w.ce||[]).slice(0,8);
+  const sameAu = w.au.length ? (authorWorks.get(w.au[0][0])||[]).filter(i=>i!==w.i).slice(0,8) : [];
+  const earlier = WORKS.filter(x=>x.y && w.y && x.y < w.y).sort((a,b)=>b.c-a.c).slice(0,5);
+  const later = WORKS.filter(x=>x.y && w.y && x.y > w.y).sort((a,b)=>b.c-a.c).slice(0,5);
+  const li = (id, extra) => { const x = byId.get(id); if(!x) return '';
+    return `<div class="ritem" data-add="${id}"><span class="t">${esc(x.t.slice(0,110))}</span><span class="m">${x.y||''} · ${fmtC(x.c)}</span>${extra||''}</div>`; };
+
+  return `<div class="dhead">
+    <div class="badges"><span class="badge b-y">${w.y||'—'}</span>
+      <span class="badge">被引 ${fmtC(w.c)}</span>
+      ${w.v?`<span class="badge">${esc(w.v)}</span>`:''}</div>
+    <h2>${esc(w.t)}</h2>
+    <div class="au">${au}</div>
+    ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
+  </div>
+  ${w.a?`<div class="sec"><h3>摘要</h3><div class="abs">${esc(w.a)}</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`}
+  <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
+    ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
+  </div>
+  <div class="sec"><h3>参考文献 <span class="cnt">${refs.length}</span><span class="addall" data-addall="r">全加进图谱</span></h3>
+    ${refs.map(j=>li(j)).join('') || '<div class="notice">参考文献不在当前集合内</div>'}
+  </div>
+  <div class="sec"><h3>被引 <span class="cnt">${ces.length}</span><span class="addall" data-addall="ce">全加进图谱</span></h3>
+    ${ces.map(j=>li(j)).join('') || '<div class="notice">没有集合内的施引文献</div>'}
+  </div>
+  <div class="sec"><h3>同作者 <span class="cnt">${sameAu.length}</span></h3>
+    ${sameAu.map(j=>li(j)).join('') || '<div class="notice">—</div>'}
+  </div>
+  <div class="sec"><h3>更早（同主题高被引）</h3>${earlier.map(x=>li(x.i)).join('')}</div>
+  <div class="sec"><h3>更晚（同主题高被引）</h3>${later.map(x=>li(x.i)).join('')}</div>`;
+}
+function bindDetail(){
+  document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
+  document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
+    e.stopPropagation();
+    const w = byId.get(state.sel); if(!w) return;
+    const key = el.dataset.addall;
+    let ids = [];
+    if(key==='s') ids = (w.s||[]).slice(0,5).map(x=>x[0]);
+    if(key==='r') ids = (w.r||[]).slice(0,8);
+    if(key==='ce') ids = (w.ce||[]).slice(0,8);
+    ids.forEach(addToGraph);
+    rebuildGraph(); select(state.sel);
+  });
+  document.querySelectorAll('#detail [data-a]').forEach(el => el.onclick = () => {
+    const ids = authorWorks.get(el.dataset.a)||[];
+    ids.slice(0,8).forEach(addToGraph); rebuildGraph();
+  });
+}
+
+/* 搜索 */
+const qel = $('#q'), qres = $('#qres');
+const idx = WORKS.map(w => ({i:w.i, tp:w.tpid, s:(w.t+' '+(w.au||[]).map(a=>a[1]).join(' ')).toLowerCase()}));
+qel.addEventListener('input', () => {
+  const v = qel.value.trim().toLowerCase();
+  if(!v){ qres.style.display='none'; return; }
+  const hits = idx.filter(x=>(!state.topic||x.tp===state.topic)&&x.s.includes(v)).slice(0,15);
+  qres.innerHTML = hits.length ? hits.map(h=>{ const w=byId.get(h.i);
+      return `<div class="qi" data-i="${h.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)}</span></div>`;}).join('')
+    : '<div class="qi"><span>没有匹配</span></div>';
+  qres.style.display='block';
+  qres.querySelectorAll('.qi[data-i]').forEach(el => el.onclick = () => {
+    qres.style.display='none'; qel.value='';
+    addAndSelect(el.dataset.i);
+  });
+});
+document.addEventListener('click', e => { if(!e.target.closest('.searchwrap')) qres.style.display='none'; });
+
+/* 列表视图 */
+function renderList(){
+  const rows = (state.topic ? WORKS.filter(w=>w.tpid===state.topic) : WORKS).slice().sort((a,b)=>b.c-a.c);
+  $('#listview').innerHTML = `<table>
+    <colgroup><col style="width:46%"><col style="width:9%"><col style="width:11%"><col style="width:16%"><col style="width:18%"></colgroup>
+    <thead><tr><th>标题</th><th>年份</th><th>被引</th><th>作者</th><th>来源</th></tr></thead>
+    <tbody>${rows.slice(0,400).map(w=>`<tr data-i="${w.i}">
+      <td title="${esc(w.t)}">${esc(w.t)}</td><td>${w.y||''}</td><td>${fmtC(w.c)}</td>
+      <td title="${esc((w.au||[]).map(a=>a[1]).join(', '))}">${esc(((w.au||[])[0]||['',''])[1])}</td>
+      <td title="${esc(w.v)}">${esc(w.v)}</td></tr>`).join('')}</tbody></table>`;
+  $('#listview').querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => { addAndSelect(tr.dataset.i); });
+}
+
+document.querySelectorAll('.tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    state.view = b.dataset.v;
+    $('#graph').style.display = state.view==='graph' ? 'block' : 'none';
+    $('#listview').style.display = state.view==='list' ? 'block' : 'none';
+    $('#legend').style.display = state.view==='graph' ? 'flex' : 'none';
+    $('#hint').style.display = state.view==='graph' ? 'block' : 'none';
+    $('#zoomctl').style.display = state.view==='graph' ? 'flex' : 'none';
+    if(state.view==='list') renderList();
+  };
+});
+
+/* 启动：载入被引最高的 12 篇 */
+// 主题下拉
+(function(){
+  const sel = document.getElementById('tpsel');
+  const tps = KB.topics || [];
+  sel.innerHTML = '<option value="">全部主题（' + WORKS.length + '）</option>' +
+    tps.map(x=>'<option value="'+x.id+'">'+x.name.replace(/</g,'&lt;')+' · '+x.n+'</option>').join('');
+  document.getElementById('ntopic').textContent = tps.length + ' 个';
+  sel.onchange = () => {
+    state.topic = sel.value;
+    renderSide();
+    if(state.view==='list') renderList();
+  };
+})();
+
+WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+renderSide(); rebuildGraph(); renderDetail();
+</script>
+</body>
+</html>
