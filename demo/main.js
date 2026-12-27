@@ -14,10 +14,18 @@ function createWindow() {
     backgroundColor: '#f6f7fb',
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
 
   win.loadFile(path.join(__dirname, 'index.html'));
+
+  // 禁止页面被导航到外部（外链一律走系统浏览器）
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) {
+      e.preventDefault();
+      if (/^https?:/i.test(url)) shell.openExternal(url);
+    }
+  });
 
   // 外链用系统浏览器打开
   win.webContents.setWindowOpenHandler(({ url }) => {

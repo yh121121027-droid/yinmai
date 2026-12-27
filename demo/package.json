@@ -42,5 +42,9 @@
     },
     "compression": "store",
     "asar": true
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "pdfjs-dist": "^3.11.174"
   }
 }

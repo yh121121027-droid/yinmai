@@ -12,7 +12,7 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+body{margin:0;font:13px/1.55 "Times New Roman","SimSun","宋体",serif;
   color:var(--text);background:var(--bg);overflow:hidden;-webkit-font-smoothing:antialiased}
 #app{display:flex;flex-direction:column;height:100%}
 
@@ -65,7 +65,7 @@ main{flex:1;display:flex;min-height:0}
 #graph{width:100%;height:100%;display:block;cursor:grab}
 #graph.dragging{cursor:grabbing}
 .node{cursor:pointer}
-.node text{pointer-events:none;user-select:none;font-family:"Segoe UI","Microsoft YaHei",sans-serif;
+.node text{pointer-events:none;user-select:none;font-family:"Times New Roman","SimSun","宋体",serif;
   paint-order:stroke;stroke:#f6f7fb;stroke-width:2.6px;stroke-linejoin:round}
 .edge{stroke:#c9cde0;stroke-opacity:.5}
 .edge.cit{stroke:#f0a640;stroke-opacity:.75}
@@ -144,12 +144,52 @@ main{flex:1;display:flex;min-height:0}
 #fmapsvg{flex:1;width:100%;height:100%;display:block}
 .fball{cursor:pointer}
 .fball circle{stroke:#fff;stroke-width:2}
-.fball text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;pointer-events:none}
+.fball:hover circle{stroke:#1c2030;stroke-width:3}
+.xball:hover circle{stroke:#1c2030;stroke-width:2}
+.fball text{font-family:"Times New Roman","SimSun","宋体",serif;pointer-events:none}
 .xball{cursor:pointer}
 
 .fmbtn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:var(--muted)}
 .fmbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
 #fjsearch{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;height:26px;width:180px}
+
+/* ---- 文库 ---- */
+#libview{position:fixed;inset:0;z-index:160;background:var(--bg);display:none;flex-direction:column}
+#lvhead{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line)}
+#lvhead h2{margin:0;font-size:15px}
+#lvhead .tip{font-size:12px;color:var(--muted)}
+#lvbody{flex:1;display:flex;min-height:0}
+#lvside{width:240px;border-right:1px solid var(--line);background:#fff;padding:12px;overflow:auto}
+#lvside .libbtn{width:100%}
+#lvmain{flex:1;padding:16px 22px;overflow:auto}
+.lvitem{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px;margin-top:4px}
+.lvitem:hover{background:#eef1ff}
+.lvitem.on{background:#e3e8ff;font-weight:600}
+.lvitem .ct{color:var(--muted);font-size:11.5px}
+.libbtn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.libbtn:hover{border-color:var(--accent);color:var(--accent)}
+#lvcontent .lvrow{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+#lvname{font-size:17px}
+#lvacts{display:flex;gap:8px;flex-wrap:wrap}
+.lvw{display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid var(--line);padding:8px 2px}
+.lvw .t{font-size:13px;flex:1}
+.lvw .m{font-size:11.5px;color:var(--muted);margin-top:2px}
+.lvw .lvdelw{border:1px solid var(--line);background:#fff;border-radius:6px;font-size:11.5px;padding:3px 8px;cursor:pointer;color:var(--muted)}
+/* ---- 弹窗 / toast ---- */
+#dlg{position:fixed;inset:0;z-index:500;background:#00000066;display:none;align-items:center;justify-content:center}
+#dlgbox{width:360px;background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 20px 60px #1c203055}
+#dlgtitle{font-size:14px;font-weight:600;margin-bottom:10px}
+#dlgbox input,#dlgbox select{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;box-sizing:border-box}
+#dlgbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#dlgbtns button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
+#dlgbtns button:last-child{background:var(--accent);color:#fff;border-color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:600;background:#1c2030;color:#fff;font-size:12.5px;
+  padding:8px 16px;border-radius:10px;display:none;max-width:70vw}
+
+/* 字体：英文 Times New Roman，中文 宋体（正文）/黑体（标题）/楷体（摘要等） */
+h1,h2,h3{font-family:"Times New Roman","SimHei","黑体",sans-serif}
+.abs,.notice,.dhead .meta{font-family:"Times New Roman","KaiTi","楷体",serif}
+.node text,.fball text{font-family:"Times New Roman","SimSun","宋体",serif}
 </style>
 </head>
 <body>
@@ -167,6 +207,7 @@ main{flex:1;display:flex;min-height:0}
       <button data-v="list">列表</button>
     </nav>
     <button id="tofields" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer;color:var(--muted)">领域地图</button>
+    <button id="btnlib" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer;color:var(--muted)">我的文库</button>
   </header>
   <main>
     <aside id="side">
@@ -187,7 +228,7 @@ main{flex:1;display:flex;min-height:0}
       <div id="legend">
         <div class="lg"><i style="background:#c9cde0"></i>文本相似</div>
         <div class="lg"><i style="background:#f0a640"></i>引用关系</div>
-        <div class="lg" style="color:#a3a9bd">节点大小＝被引次数 · 颜色按年份</div>
+        <div class="lg" style="color:#a3a9bd">节点大小＝被引次数 · 颜色区分文献</div>
       </div>
       <div id="hint">点击节点看详情 · 右侧列表可把论文加进图谱 · 滚轮缩放 · 拖拽移动</div>
       <div id="tip"></div>
@@ -196,6 +237,41 @@ main{flex:1;display:flex;min-height:0}
   </main>
 </div>
 
+
+<div id="libview">
+  <div id="lvhead">
+    <h2>我的文库</h2>
+    <span class="tip">个人知识图谱：在大图谱里挑文章加入，或导入 PDF / ZIP 自动识别摘要·作者·参考文献</span>
+    <button id="lvclose" class="fmbtn" style="margin-left:auto">返回</button>
+  </div>
+  <div id="lvbody">
+    <div id="lvside">
+      <button id="lvnew" class="libbtn">＋ 新建文库</button>
+      <div id="lvitems"></div>
+    </div>
+    <div id="lvmain">
+      <div id="lvempty" class="tip">还没有文库。点左边「新建文库」开始。</div>
+      <div id="lvcontent" style="display:none">
+        <div class="lvrow"><b id="lvname"></b><span id="lvmeta" class="tip"></span></div>
+        <div id="lvacts" class="lvrow">
+          <button id="lvgraph" class="libbtn">打开知识图谱</button>
+          <button id="lvimport" class="libbtn">导入 PDF / ZIP</button>
+          <button id="lvrename" class="libbtn">改名</button>
+          <button id="lvdel" class="libbtn">删除文库</button>
+          <input type="file" id="lvfile" multiple accept=".pdf,.zip,.txt,.md" style="display:none"/>
+        </div>
+        <div id="lvworks"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="dlg"><div id="dlgbox">
+  <div id="dlgtitle"></div>
+  <input id="dlginput" value=""/>
+  <select id="dlgselect"></select>
+  <div id="dlgbtns"><button id="dlgcancel">取消</button><button id="dlgok">确定</button></div>
+</div></div>
+<div id="toast"></div>
 <div id="login">
   <div class="logincard">
     <img src="icon.png" alt="科研狗"/>
@@ -222,6 +298,7 @@ main{flex:1;display:flex;min-height:0}
       <button id="fmode_journal" class="fmbtn">按期刊</button>
       <input id="fjsearch" placeholder="搜期刊名…" style="display:none"/>
       <button id="fvback" class="fmbtn" style="display:none">← 返回领域</button>
+      <button id="btnlib2" class="fmbtn">我的文库</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
     </span>
   </div>
@@ -230,6 +307,8 @@ main{flex:1;display:flex;min-height:0}
 <script src="data.js"></script>
 <script src="data/fields_index.js"></script>
 <script src="data/journals_index.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/pdf.min.js"></script>
 <script>
 "use strict";
 const WORKS = KB.works, META = KB.meta;
@@ -242,7 +321,7 @@ WORKS.forEach(w => w.au.forEach(([aid, nm]) => {
   authorWorks.get(aid).push(w.i);
 }));
 
-const state = { view:'graph', sel:null, graphIds:new Set(), hover:null, topic:'', field:'' };
+const state = { view:'graph', sel:null, graphIds:new Set(), hover:null, topic:'', field:'', lib:'' };
 
 /* ---------- 本地查询服务（可选）：连上就联网展开，连不上就用内置包 ---------- */
 const SRV = { base: 'http://127.0.0.1:8791', ok: false };
@@ -305,7 +384,7 @@ function fmtC(n){ return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n); }
 function renderSide(){
   const pool = poolWorks();
   const hot = pool.slice().sort((a,b)=>b.c-a.c).slice(0,30);
-  $('#nhot').textContent = WORKS.length + ' 篇';
+  $('#nhot').textContent = pool.length + ' 篇';
   $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot" data-id="${w.i}">
       <div class="rk">${i+1}</div>
       <div><div class="tt">${esc(w.t)}</div>
@@ -370,12 +449,15 @@ function rebuildGraph(){
   G.nodeEls = nodes.map(n => {
     const g = document.createElementNS(NS,'g'); g.setAttribute('class','node');
     const c = document.createElementNS(NS,'circle');
-    c.setAttribute('r', n.r); c.setAttribute('fill', yearColor(n.w.y));
-    c.setAttribute('stroke','#fff'); c.setAttribute('stroke-width',1.4);
+    let hsh = 0; const sid = String(n.id || '');
+    for(let hi=0; hi<sid.length; hi++) hsh = (hsh*31 + sid.charCodeAt(hi)) >>> 0;
+    const NODE_COLS = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
+    c.setAttribute('r', n.r); c.setAttribute('fill', NODE_COLS[hsh % NODE_COLS.length]);
+    c.setAttribute('stroke','#fff'); c.setAttribute('stroke-width',2);
     g.appendChild(c);
     const t = document.createElementNS(NS,'text');
-    t.textContent = (n.w.t||'').slice(0, 28) + ((n.w.t||'').length>28?'…':'');
-    t.setAttribute('font-size', 9); t.setAttribute('fill', '#333a52');
+    t.textContent = (n.w.t||'').slice(0, 34) + ((n.w.t||'').length>34?'…':'');
+    t.setAttribute('font-size', 11.5); t.setAttribute('fill', '#1c2030'); t.setAttribute('font-weight', '600');
     t.setAttribute('text-anchor','middle'); t.setAttribute('dy', -n.r - 4);
     t.setAttribute('opacity', .88);
     g.appendChild(t);
@@ -569,18 +651,21 @@ function workHTML(w){
   return `<div class="dhead">
     <div class="badges"><span class="badge b-y">${w.y||'—'}</span>
       <span class="badge">被引 ${fmtC(w.c)}</span>
-      ${w.v?`<span class="badge">${esc(w.v)}</span>`:''}</div>
+      ${w.v?`<span class="badge">${esc(w.v)}</span>`:''}${w.src?`<span class="badge">PDF</span>`:''}</div>
     <h2>${esc(w.t)}</h2>
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
   ${w.a?`<div class="sec"><h3>摘要</h3><div class="abs">${esc(w.a)}</div></div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
+  <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
     ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
   </div>
   <div class="sec"><h3>参考文献 <span class="cnt">${refs.length}</span><span class="addall" data-addall="r">全加进图谱</span></h3>
     ${refs.map(j=>li(j)).join('') || '<div class="notice">参考文献不在当前集合内</div>'}
   </div>
+  ${(w.rt && w.rt.length) ? `<div class="sec"><h3>参考文献（原文）<span class="cnt">${w.rt.length}</span></h3>
+    ${w.rt.slice(0, 15).map(x => `<div class="ritem"><span class="t">${esc(x)}</span></div>`).join('')}</div>` : ''}
   <div class="sec"><h3>被引 <span class="cnt">${ces.length}</span><span class="addall" data-addall="ce">全加进图谱</span></h3>
     ${ces.map(j=>li(j)).join('') || '<div class="notice">没有集合内的施引文献</div>'}
   </div>
@@ -591,6 +676,7 @@ function workHTML(w){
   <div class="sec"><h3>更晚（同主题高被引）</h3>${later.map(x=>li(x.i)).join('')}</div>`;
 }
 function bindDetail(){
+  document.querySelectorAll('#detail [data-addlib]').forEach(el => el.onclick = () => addCurrentToLib());
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
@@ -615,11 +701,7 @@ function rebuildIdx(){}
 function searchHits(v){
   v = v.toLowerCase();
   const out = [];
-  for(const x of WORKS){
-    if(state.topic && x.tpid !== state.topic) continue;
-    if(state.sf && x.sf !== state.sf) continue;
-    if(state.venue && x.v !== state.venue) continue;
-    if(state.field && !(Array.isArray(state.field) ? state.field.indexOf(x.f) >= 0 : x.f === state.field)) continue;
+  for(const x of poolWorks()){
     const s = x.t + ' ' + (x.au||[]).map(a=>a[1]).join(' ');
     if(s.toLowerCase().indexOf(v) >= 0){ out.push(x); if(out.length >= 15) break; }
   }
@@ -672,8 +754,8 @@ document.querySelectorAll('.tabs button').forEach(b => {
 const loginEl = document.getElementById('login');
 const fieldviewEl = document.getElementById('fieldview');
 function showLogin(){ loginEl.style.display='flex'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='none'; }
-function showFields(){ loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); }
-function showApp(){ loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
+function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); }
+function showApp(){ stopFmAnim(); loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
 
 let _loginMode = '';
 document.querySelectorAll('.loginbtn').forEach(b => {
@@ -705,6 +787,7 @@ document.getElementById('loginGo').onclick = () => {
 };
 document.getElementById('tofields').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; showFields(); };
 
+function _tw(s, fs){ let w = 0; for(const ch of s) w += ch.charCodeAt(0) > 255 ? fs : fs * 0.56; return w; }
 function fmColor(fid){
   const hh = (parseInt(fid, 10) * 47 + 210) % 360;
   return 'hsl(' + hh + ',62%,62%)';
@@ -730,7 +813,10 @@ function fmHeadSync(){
     tip.textContent = '点大球 → 细分领域 → 文献；大球之间的小球是交叉领域';
   }
 }
+let fmAnim = null;
+function stopFmAnim(){ if(fmAnim){ cancelAnimationFrame(fmAnim); fmAnim = null; } }
 function drawFieldMap(){
+  stopFmAnim();
   fmHeadSync();
   const svgMap = document.getElementById('fmapsvg');
   const W = svgMap.clientWidth || 1100, H = svgMap.clientHeight || 700;
@@ -751,75 +837,116 @@ function drawFieldMap(){
   } else {
     const J = window.YM_JOURNALS || [];
     const q = (fmState.q || '').toLowerCase();
-    items = J.filter(j => !q || j.name.toLowerCase().includes(q)).slice(0, 80)
+    items = J.filter(j => !q || j.name.toLowerCase().includes(q)).slice(0, 40)
       .map(j => ({key:'j'+j.name, label: j.name, n: j.n, jname: j.name, fmap: j.f, col:'#78a0ff', kind:'journal'}));
   }
   if(!items.length) return;
   const maxN = Math.max.apply(null, items.map(x=>x.n));
   items.forEach(it => {
-    it.r = (it.kind === 'field') ? (14 + Math.sqrt(it.n) * 0.16) : (10 + 34 * Math.sqrt(it.n / maxN));
+    it.r = (it.kind === 'field') ? (18 + Math.sqrt(it.n) * 0.20) : (12 + 40 * Math.sqrt(it.n / maxN));
+    it.fs = it.kind === 'field' ? 14 : (it.kind === 'sub' ? 12.5 : 12.5);
+    it.tr = it.kind === 'field' ? 16 : (it.kind === 'sub' ? 13 : 16);
+    it.nm = it.label.length > it.tr ? it.label.slice(0, it.tr) + '…' : it.label;
+    it.R = Math.max(it.r + 24, _tw(it.nm, it.fs) / 2 + 12);
   });
-  items.sort((a,b)=>b.r - a.r);
+  items.sort((a,b)=>b.R - a.R);
   const cx = W/2, cy = H/2 + 14;
   const placed = [];
-  const gap = (a, b) => (a.kind === 'field' ? 26 : 20);
   for(const it of items){
     let ok = false;
-    for(let k=0;k<9000;k++){
-      const ang = k*0.33, rad = 8 + k*0.85;
+    for(let k=0;k<12000;k++){
+      const ang = k*0.33, rad = 8 + k*0.8;
       const x = cx + Math.cos(ang)*rad*1.5, y = cy + Math.sin(ang)*rad*0.92;
-      if(x - it.r < 10 || x + it.r > W - 10 || y - it.r < 50 || y + it.r > H - 34) continue;
-      if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.r + it.r + gap(it))){ it.x = x; it.y = y; placed.push(it); ok = true; break; }
+      if(x - it.R < 8 || x + it.R > W - 8 || y - it.R < 48 || y + it.R > H - 8) continue;
+      if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + 4)){ it.x = x; it.y = y; placed.push(it); ok = true; break; }
     }
-    if(!ok){ it.x = cx; it.y = cy; }
+    if(!ok){
+      for(let k=0;k<6000 && !ok;k++){
+        const x = 10 + Math.random() * (W - 20), y = 50 + Math.random() * (H - 60);
+        if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + 4)){ it.x = x; it.y = y; placed.push(it); ok = true; }
+      }
+    }
   }
+  const PAL = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
+  const defs = ns('defs');
+  PAL.forEach((col, i) => {
+    const rg = ns('radialGradient');
+    rg.setAttribute('id', 'fg' + i); rg.setAttribute('cx', '32%'); rg.setAttribute('cy', '28%'); rg.setAttribute('r', '85%');
+    const s1 = ns('stop'); s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#fff'); s1.setAttribute('stop-opacity', '0.9');
+    const s2 = ns('stop'); s2.setAttribute('offset', '40%'); s2.setAttribute('stop-color', col);
+    const s3 = ns('stop'); s3.setAttribute('offset', '100%'); s3.setAttribute('stop-color', col);
+    rg.appendChild(s1); rg.appendChild(s2); rg.appendChild(s3); defs.appendChild(rg);
+  });
+  svgMap.appendChild(defs);
   const g = ns('g'); svgMap.appendChild(g);
+  let ci = 0;
   for(const it of placed){
     const gg = ns('g'); gg.setAttribute('class', 'fball');
     const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
-    c.setAttribute('fill', it.col); c.setAttribute('fill-opacity', .86);
+    c.setAttribute('fill', PAL[ci % PAL.length]); c.setAttribute('fill-opacity', .92);
+    ci++;
     gg.appendChild(c);
     if(it.kind === 'field'){
-      const t0 = ns('text'); t0.textContent = it.label.slice(0, 8);
-      t0.setAttribute('x', it.x); t0.setAttribute('y', it.y + 4); t0.setAttribute('text-anchor', 'middle');
-      t0.setAttribute('font-size', Math.max(10, Math.min(15, it.r * 0.42))); t0.setAttribute('fill', '#10162b');
+      const fit = (it.r * 1.5) / Math.max(1, it.label.length);
+      const fsIn = Math.max(10, Math.min(16, fit));
+      const maxc = fit >= 10 ? it.label.length : Math.max(2, Math.floor((it.r * 1.5) / fsIn));
+      const t0 = ns('text'); t0.textContent = it.label.slice(0, maxc);
+      t0.setAttribute('x', it.x); t0.setAttribute('y', it.y + 5); t0.setAttribute('text-anchor', 'middle');
+      t0.setAttribute('font-size', fsIn);
+      t0.setAttribute('font-weight', '700'); t0.setAttribute('fill', '#ffffff');
+      t0.setAttribute('paint-order', 'stroke'); t0.setAttribute('stroke', '#00000066'); t0.setAttribute('stroke-width', '3');
       gg.appendChild(t0);
     }
     const t1 = ns('text');
-    const nm = it.label.length > 16 ? it.label.slice(0, 16) + '…' : it.label;
-    t1.textContent = nm;
-    t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 13); t1.setAttribute('text-anchor', 'middle');
-    t1.setAttribute('font-size', 11); t1.setAttribute('fill', '#1c2030');
+    t1.textContent = it.nm;
+    t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 16); t1.setAttribute('text-anchor', 'middle');
+    t1.setAttribute('font-size', it.fs); t1.setAttribute('font-weight', '600');
+    t1.setAttribute('fill', '#1c2030');
+    t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', '#ffffff'); t1.setAttribute('stroke-width', '4');
+    t1.setAttribute('stroke-linejoin', 'round');
     gg.appendChild(t1);
     const t2 = ns('text'); t2.textContent = it.n >= 1000 ? (it.n/1000).toFixed(1) + 'k' : String(it.n);
-    t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 25); t2.setAttribute('text-anchor', 'middle');
-    t2.setAttribute('font-size', 10); t2.setAttribute('fill', '#6a7390');
+    t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 31); t2.setAttribute('text-anchor', 'middle');
+    t2.setAttribute('font-size', 11.5); t2.setAttribute('fill', '#5f6884');
+    t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#ffffff'); t2.setAttribute('stroke-width', '3');
     gg.appendChild(t2);
     gg.onclick = () => {
       if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); }
       else if(it.kind === 'sub'){ enterFieldSub(it.fid, it.sf); }
       else { enterJournal(it.jname, it.fmap); }
     };
+    it.el = gg;
     g.appendChild(gg);
   }
+  const xballs = [];
   if(showCross){
+    const xplaced = [];
     for(const c of (F.cross || [])){
       const A = placed.find(x=>x.fid===c.a && x.kind==='field'), B = placed.find(x=>x.fid===c.b && x.kind==='field');
       if(!A || !B) continue;
-      let mx = (A.x + B.x)/2, my = (A.y + B.y)/2;
-      for(let k=0;k<12;k++){
-        if(placed.every(p => Math.hypot(p.x - mx, p.y - my) > p.r + 8)) break;
-        mx += (B.y - A.y)*0.05; my -= (B.x - A.x)*0.05;
-      }
       const r = Math.max(7, Math.min(20, 6 + Math.sqrt(c.n)*0.09));
+      const lbl = (A.label || '').slice(0,3) + '×' + (B.label || '').slice(0,3);
+      const Rx = Math.max(r + 6, _tw(lbl, 11.5) / 2 + 6);
+      let bx = (A.x + B.x)/2, by = (A.y + B.y)/2, found = false;
+      for(let k=0;k<900 && !found;k++){
+        const ang = k * 0.55, rad = k * 5;
+        const x = bx + Math.cos(ang) * rad, y = by + Math.sin(ang) * rad;
+        if(x - Rx < 6 || x + Rx > W - 6 || y - Rx < 48 || y + Rx > H - 6) continue;
+        if(placed.some(p => Math.hypot(p.x - x, p.y - y) <= p.R + Rx)) continue;
+        if(xplaced.some(p => Math.hypot(p.x - x, p.y - y) <= p.R + Rx)) continue;
+        bx = x; by = y; found = true;
+      }
       const gg = ns('g'); gg.setAttribute('class', 'xball');
-      const cc = ns('circle'); cc.setAttribute('cx', mx); cc.setAttribute('cy', my); cc.setAttribute('r', r);
-      cc.setAttribute('fill', '#9aa7ff'); cc.setAttribute('fill-opacity', .92); gg.appendChild(cc);
-      const tt = ns('text'); tt.textContent = (A.label || '').slice(0,3) + '×' + (B.label || '').slice(0,3);
-      tt.setAttribute('x', mx); tt.setAttribute('y', my + r + 12); tt.setAttribute('text-anchor', 'middle');
-      tt.setAttribute('font-size', 10); tt.setAttribute('fill', '#5b6480');
+      const cc = ns('circle'); cc.setAttribute('cx', bx); cc.setAttribute('cy', by); cc.setAttribute('r', r);
+      cc.setAttribute('fill', PAL[(parseInt(c.a,10) + parseInt(c.b,10)) % 12]); cc.setAttribute('fill-opacity', .92); gg.appendChild(cc);
+      const tt = ns('text'); tt.textContent = lbl;
+      tt.setAttribute('x', bx); tt.setAttribute('y', by + r + 14); tt.setAttribute('text-anchor', 'middle');
+      tt.setAttribute('font-size', 11.5); tt.setAttribute('fill', '#2a3352'); tt.setAttribute('font-weight', '600');
+      tt.setAttribute('paint-order', 'stroke'); tt.setAttribute('stroke', '#ffffff'); tt.setAttribute('stroke-width', '4');
       gg.appendChild(tt);
       gg.onclick = () => enterFieldPair(c.a, c.b);
+      xballs.push({el: gg, A, B, bx: bx, by: by});
+      xplaced.push({x: bx, y: by, R: Rx});
       g.appendChild(gg);
     }
   }
@@ -838,6 +965,7 @@ async function _enterFocused(fid){
 }
 async function enterFieldSub(fid, sf){
   showApp();
+  state.lib = '';
   pruneFields([fid]);
   state.field = fid; state.sf = sf || ''; state.venue = ''; state.topic = '';
   const sel = document.getElementById('fsel'); if(sel) sel.value = fid;
@@ -846,6 +974,7 @@ async function enterFieldSub(fid, sf){
 }
 async function enterFieldPair(a, b){
   showApp();
+  state.lib = '';
   pruneFields([a, b]);
   state.field = [a, b]; state.sf = ''; state.venue = ''; state.topic = '';
   const sel = document.getElementById('fsel'); if(sel) sel.value = '';
@@ -857,6 +986,7 @@ async function enterFieldPair(a, b){
 }
 async function enterJournal(name, fmap){
   showApp();
+  state.lib = '';
   pruneFields(Object.keys(fmap || {}));
   state.field = null; state.sf = ''; state.topic = ''; state.venue = name;
   const sel = document.getElementById('fsel'); if(sel) sel.value = '';
@@ -872,7 +1002,14 @@ async function enterJournal(name, fmap){
 }
 
 // 领域筛选：按需加载分片（data/f_<fid>.js）
+function updateCountLabels(){
+  const a = document.getElementById('fsel');
+  if(a && a.options[0]) a.options[0].textContent = '全部（已载入 ' + WORKS.length + '）';
+  const b = document.getElementById('tpsel');
+  if(b && b.options[0]) b.options[0].textContent = '全部主题（' + WORKS.length + '）';
+}
 function poolWorks(){
+  if(state.lib){ const L = libById(state.lib); return L ? L.works : []; }
   let arr = state.field
     ? (Array.isArray(state.field) ? WORKS.filter(w => state.field.indexOf(w.f) >= 0) : WORKS.filter(w => w.f === state.field))
     : WORKS;
@@ -897,6 +1034,7 @@ function pruneFields(keepArr){
     authorWorks.clear();
     for(const w of WORKS) (w.au||[]).forEach(([aid])=>{ if(!aid) return; let a=authorWorks.get(aid); if(!a){ a=[]; authorWorks.set(aid, a); } a.push(w.i); });
     for(const id of [...state.graphIds]) if(!byId.has(id)) state.graphIds.delete(id);
+    updateCountLabels();
   }
 }
 const _absPending = {};
@@ -916,7 +1054,7 @@ function loadAbsBucket(fid, k){
 function ensureAbsLoaded(w){
   const fid = w.f || '_';
   const k = absBucketOf(w.i);
-  loadAbsBucket(fid, k).then(() => {
+  return loadAbsBucket(fid, k).then(() => {
     const mp = window.YM_ABS || {};
     const a = mp[w.i];
     w.a = (a === undefined ? '' : a);
@@ -938,7 +1076,7 @@ function loadShard(fid){
         (sh.works||[]).forEach(w=>{ if(w.y){ minY=Math.min(minY,w.y); maxY=Math.max(maxY,w.y); } });
       }
       loadedFids.add(fid);
-      rebuildIdx();
+      updateCountLabels();
       res(add);
     };
     s.onerror = () => rej(new Error('shard load fail: ' + fid));
@@ -954,6 +1092,7 @@ function loadShard(fid){
     F.list.map(x=>'<option value="'+x.id+'">'+String(x.name||'未分类').replace(/</g,'&lt;')+' · '+x.n+'</option>').join('');
   document.getElementById('nfield').textContent = F.list.length + ' 个';
   sel.onchange = async () => {
+    state.lib = '';
     state.field = sel.value;
     pruneFields(sel.value ? [sel.value] : []);
     state.topic = ''; state.sf = ''; state.venue = '';
@@ -991,6 +1130,272 @@ function loadShard(fid){
 
 WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
 renderSide(); rebuildGraph(); renderDetail();
+
+/* ================= 个人文库 / 个人知识图谱 ================= */
+const LIB_KEY = 'ym_libs_v1';
+let LIBS = [];
+try{ LIBS = JSON.parse(localStorage.getItem(LIB_KEY) || '[]') || []; }catch(e){ LIBS = []; }
+let libSel = null;
+function saveLibs(){ try{ localStorage.setItem(LIB_KEY, JSON.stringify(LIBS)); }catch(e){ console.log('save libs fail', e); } }
+function libById(id){ return LIBS.find(x => x.id === id); }
+function libCreate(name){ const L = {id:'lib' + Date.now().toString(36), name:(name || '未命名文库').slice(0,60), works:[], created:Date.now()}; LIBS.push(L); libSel = L.id; saveLibs(); return L; }
+function libAddWork(L, w){ if(L.works.some(x => x.i === w.i)) return false; L.works.push(w); saveLibs(); return true; }
+
+let _dlgResolve = null;
+function dlgOpen(kind, title, def, opts){
+  return new Promise(res => {
+    _dlgResolve = res;
+    document.getElementById('dlgtitle').textContent = title || '';
+    const inp = document.getElementById('dlginput'), sel = document.getElementById('dlgselect');
+    if(kind === 'text'){ inp.style.display='block'; sel.style.display='none'; inp.value = def || ''; }
+    else { inp.style.display='none'; sel.style.display='block'; sel.innerHTML = (opts||[]).map(o=>'<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>').join(''); }
+    document.getElementById('dlg').style.display = 'flex';
+    setTimeout(()=>{ if(kind === 'text'){ inp.focus(); inp.select(); } }, 30);
+  });
+}
+document.getElementById('dlgok').onclick = () => {
+  const r = _dlgResolve; _dlgResolve = null;
+  const isText = document.getElementById('dlginput').style.display !== 'none';
+  document.getElementById('dlg').style.display = 'none';
+  if(r) r(isText ? document.getElementById('dlginput').value : document.getElementById('dlgselect').value);
+};
+document.getElementById('dlgcancel').onclick = () => { document.getElementById('dlg').style.display='none'; if(_dlgResolve){ _dlgResolve(null); _dlgResolve = null; } };
+document.getElementById('dlg').onclick = (e) => { if(e.target && e.target.id === 'dlg') document.getElementById('dlgcancel').click(); };
+document.getElementById('dlginput').addEventListener('keydown', e => { if(e.key === 'Enter') document.getElementById('dlgok').click(); });
+
+let _toastTimer = null;
+function toast(msg){ const el = document.getElementById('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(_toastTimer); _toastTimer = setTimeout(()=>{ el.style.display='none'; }, 3200); }
+
+function openLibView(){
+  stopFmAnim();
+  document.getElementById('login').style.display = 'none';
+  document.getElementById('fieldview').style.display = 'none';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('libview').style.display = 'flex';
+  if(!libSel && LIBS.length) libSel = LIBS[0].id;
+  renderLibList(); renderLibMain();
+}
+function closeLibView(){ document.getElementById('libview').style.display = 'none'; showFields(); }
+function renderLibList(){
+  const box = document.getElementById('lvitems');
+  box.innerHTML = LIBS.length ? LIBS.map(l => '<div class="lvitem' + (l.id === libSel ? ' on' : '') + '" data-l="' + l.id + '"><span>' + esc(l.name) + '</span><span class="ct">' + l.works.length + '</span></div>').join('') : '<div class="tip">（空）</div>';
+  box.querySelectorAll('.lvitem').forEach(el => el.onclick = () => { libSel = el.dataset.l; renderLibList(); renderLibMain(); });
+}
+function renderLibMain(){
+  const L = libById(libSel);
+  const c = document.getElementById('lvcontent'), e = document.getElementById('lvempty');
+  if(!L){ c.style.display = 'none'; e.style.display = 'block'; return; }
+  e.style.display = 'none'; c.style.display = 'block';
+  document.getElementById('lvname').textContent = L.name;
+  document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
+  const box = document.getElementById('lvworks');
+  box.innerHTML = L.works.length ? L.works.map(w =>
+      '<div class="lvw" data-i="' + w.i + '"><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+    : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
+  box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
+}
+
+document.getElementById('btnlib').onclick = () => openLibView();
+document.getElementById('btnlib2').onclick = () => openLibView();
+document.getElementById('lvclose').onclick = () => closeLibView();
+document.getElementById('lvnew').onclick = async () => {
+  const nm = await dlgOpen('text', '新建文库 · 名字', '我的文库 ' + (LIBS.length + 1));
+  if(!nm || !nm.trim()) return; libCreate(nm.trim()); renderLibList(); renderLibMain();
+};
+document.getElementById('lvrename').onclick = async () => {
+  const L = libById(libSel); if(!L) return;
+  const nm = await dlgOpen('text', '文库改名', L.name);
+  if(!nm || !nm.trim()) return; L.name = nm.trim().slice(0,60); saveLibs(); renderLibList(); renderLibMain();
+};
+document.getElementById('lvdel').onclick = async () => {
+  const L = libById(libSel); if(!L) return;
+  const ok = await dlgOpen('select', '删除「' + L.name + '」？', null, [{value:'no', label:'不删'}, {value:'yes', label:'确认删除（' + L.works.length + ' 篇）'}]);
+  if(ok !== 'yes') return;
+  if(state.lib === L.id) state.lib = '';
+  LIBS = LIBS.filter(x => x.id !== L.id); libSel = LIBS.length ? LIBS[0].id : null;
+  saveLibs(); renderLibList(); renderLibMain();
+};
+document.getElementById('lvgraph').onclick = () => { const L = libById(libSel); if(L) openLibGraph(L.id); };
+document.getElementById('lvimport').onclick = () => { if(!libById(libSel)){ toast('先建一个文库'); return; } document.getElementById('lvfile').click(); };
+document.getElementById('lvfile').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; if(fs.length) await importFiles(fs); };
+
+async function addCurrentToLib(){
+  const w = byId.get(state.sel); if(!w){ toast('先选一篇文献'); return; }
+  const opts = LIBS.map(l => ({value:l.id, label:l.name + '（' + l.works.length + ' 篇）'}));
+  opts.push({value:'__new__', label:'＋ 新建文库…'});
+  let pick = await dlgOpen('select', '加入哪个文库？', null, opts);
+  if(!pick) return;
+  if(pick === '__new__'){
+    const nm = await dlgOpen('text', '新文库的名字', '我的文库 ' + (LIBS.length + 1));
+    if(!nm) return;
+    pick = libCreate(nm.trim()).id;
+  }
+  const L = libById(pick); if(!L) return;
+  if(w.a === undefined && w.ab){ try{ await ensureAbsLoaded(w); }catch(e){} }
+  const copy = { i:w.i, t:w.t, y:w.y||0, c:w.c||0, v:w.v||'', f:w.f||'', sf:w.sf||'', tpid:w.tpid||'',
+    doi:w.doi||'', a:w.a||'', ab:w.ab || (w.a ? 1 : 0),
+    au:(w.au||[]).map(x=>[x[0]||'', x[1]||'']), r:(w.r||[]).slice(0,20), ce:[], s:[], rt:w.rt||[], src:w.src||'' };
+  if(libAddWork(L, copy)) toast('已加入「' + L.name + '」');
+  else toast('「' + L.name + '」里已经有这篇了');
+  if(document.getElementById('libview').style.display === 'flex'){ renderLibList(); renderLibMain(); }
+}
+
+function computeLibSims(L){
+  if(L.works.length > 400) return;
+  const tk = L.works.map(w => {
+    const s = ((w.t || '') + ' ' + ((w.a || '').slice(0, 500))).toLowerCase();
+    return new Set(s.split(/[^a-z0-9\u4e00-\u9fff]+/).filter(x => x.length > 2));
+  });
+  for(let i=0;i<L.works.length;i++){
+    const cand = [];
+    for(let j=0;j<L.works.length;j++){
+      if(i === j) continue;
+      const a = tk[i], b = tk[j]; let inter = 0;
+      for(const x of a) if(b.has(x)) inter++;
+      const un = a.size + b.size - inter;
+      const sc = un ? inter / un : 0;
+      if(sc >= 0.12) cand.push([L.works[j].i, Math.round(sc*100)/100]);
+    }
+    cand.sort((p,q)=>q[1]-p[1]);
+    L.works[i].s = cand.slice(0, 5);
+  }
+  saveLibs();
+}
+function openLibGraph(lid, selId){
+  const L = libById(lid); if(!L || !L.works.length){ toast('这个文库还没有文章'); return; }
+  for(const w of L.works){ if(!byId.has(w.i)) byId.set(w.i, w); }
+  computeLibSims(L);
+  state.lib = L.id; state.field = ''; state.sf = ''; state.venue = ''; state.topic = '';
+  const s1 = document.getElementById('fsel'); if(s1) s1.value = '';
+  const s2 = document.getElementById('tpsel'); if(s2) s2.value = '';
+  state.graphIds.clear();
+  const arr = L.works.slice().sort((a,b)=>(b.c||0)-(a.c||0)).slice(0, 12);
+  arr.forEach(w => state.graphIds.add(w.i));
+  if(selId) state.graphIds.add(selId);
+  state.sel = selId || null;
+  showApp();
+  rebuildGraph(); renderDetail(); renderSide();
+  if(state.view === 'list') renderList();
+  toast('个人知识图谱：' + L.name + ' · ' + L.works.length + ' 篇');
+}
+
+/* ---------- 导入 PDF / ZIP ---------- */
+async function readPdfText(buf){
+  if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  let text = '';
+  const np = Math.min(pdf.numPages, 10);
+  for(let p=1; p<=np; p++){
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    let s = '';
+    for(const it of tc.items) s += it.str + (it.hasEOL ? '\n' : ' ');
+    text += s + '\n';
+  }
+  let meta = {};
+  try{ const md = await pdf.getMetadata(); meta = md.info || {}; }catch(e){}
+  return {text, meta};
+}
+function guessPaper(text, meta, fallbackName){
+  const out = {title:'', authors:[], abstract:'', refs:[], year:0, doi:''};
+  text = (text || '').replace(/\r/g, '');
+  const lines = text.split(/\n+/).map(s => s.trim()).filter(Boolean);
+
+  const dm = text.match(/10\.\d{4,9}\/[^\s"<>]+/);
+  if(dm) out.doi = dm[0].replace(/[.,;)\]]+$/, '').slice(0, 120);
+
+  const mt = String((meta && (meta.Title || meta.title)) || '').trim();
+  if(mt && mt.length >= 8 && !/^(untitled|microsoft word|document\d|adobe)/i.test(mt)) out.title = mt.slice(0, 250);
+  if(!out.title){
+    out.title = (lines.find(l => l.length >= 12 && l.length <= 250 && !/abstract|doi|http|journal|volume|issn/i.test(l)) || lines.find(l => l.length >= 6) || fallbackName || '').slice(0, 250);
+  }
+
+  const ma = String((meta && (meta.Author || meta.author)) || '').trim();
+  if(ma && ma.length <= 300 && !/unknown/i.test(ma)){
+    out.authors = ma.split(/\s*[,;]\s*|\s+and\s+/).map(s => s.trim()).filter(Boolean).slice(0, 12);
+  }
+  if(!out.authors.length){
+    const ti = lines.indexOf(out.title);
+    if(ti >= 0){
+      const cand = [];
+      for(let i=ti+1; i<Math.min(lines.length, ti+5); i++){
+        const l = lines[i];
+        if(/abstract|introduction|keywords/i.test(l)) break;
+        if(l.length < 4 || l.length > 160) continue;
+        if(/\d{4}|university|college|institute|department|laboratory|school/i.test(l)) continue;
+        cand.push(l);
+        if(cand.length >= 2) break;
+      }
+      out.authors = cand.join('; ').split(/\s*[,;·]\s*|\s+and\s+/).map(s => s.trim()).filter(s => s.length > 1 && s.length < 60).slice(0, 12);
+    }
+  }
+
+  const am = text.match(/(?:^|\n)[^\n]{0,20}(?:\babstract\b|摘\s*要)[\s:.\-—]*([\s\S]{80,4000})/i);
+  if(am){
+    let a = am[1];
+    const cut = a.search(/\n\s*(keywords?|key words|introduction|1\s*[\.、]\s*introduction|关\s*键\s*词|引\s*言|前\s*言)/i);
+    if(cut > 0) a = a.slice(0, cut);
+    out.abstract = a.replace(/\s+/g, ' ').trim().slice(0, 1500);
+  }
+
+  const ri = text.search(/\n\s*(references|bibliography|参考文献)\b/i);
+  if(ri >= 0){
+    const tail = text.slice(ri);
+    const chunk = tail.replace(/^\s*(references|bibliography|参考文献)\s*/i, '');
+    let parts = chunk.split(/\n+/).map(s => s.trim()).filter(s => s.length > 20);
+    if(parts.length < 3) parts = chunk.split(/(?=\s*\[\d{1,3}\]\s*)/).map(s => s.trim()).filter(s => s.length > 20);
+    out.refs = parts.slice(0, 30).map(s => s.replace(/\s+/g, ' ').slice(0, 220));
+  }
+
+  const my = String((meta && (meta.CreationDate || meta.ModDate)) || '');
+  const ym = my.match(/(19|20)\d{2}/);
+  if(ym) out.year = parseInt(ym[0], 10);
+  if(!out.year){
+    const years = (text.slice(0, 3000).match(/\b(19[5-9]\d|20[0-2]\d)\b/g) || []).map(Number).sort((a,b)=>b-a);
+    if(years.length) out.year = years[0];
+  }
+  return out;
+}
+async function importFiles(files){
+  const L = libById(libSel); if(!L){ toast('先建一个文库'); return; }
+  toast('解析中…（' + files.length + ' 个文件）');
+  const items = [];
+  for(const f of files){
+    const nm = f.name || 'file';
+    try{
+      if(/\.zip$/i.test(nm)){
+        const z = await JSZip.loadAsync(f);
+        for(const k of Object.keys(z.files)){
+          const zf = z.files[k];
+          if(zf.dir) continue;
+          if(/\.pdf$/i.test(k)) items.push({name: k.split('/').pop(), buf: await zf.async('arraybuffer')});
+          else if(/\.(txt|md)$/i.test(k)) items.push({name: k.split('/').pop(), text: await zf.async('string')});
+        }
+      } else if(/\.pdf$/i.test(nm)){ items.push({name: nm, buf: await f.arrayBuffer()}); }
+      else if(/\.(txt|md)$/i.test(nm)){ items.push({name: nm, text: await f.text()}); }
+    }catch(err){ console.log('read fail', nm, err); }
+  }
+  if(!items.length){ toast('压缩包/文件里没找到可解析的 PDF / TXT'); return; }
+  let ok = 0, bad = 0; const badNames = [];
+  for(const it of items){
+    try{
+      let text = it.text || '', meta = {};
+      if(!text){ const r = await readPdfText(it.buf); text = r.text; meta = r.meta; }
+      const g = guessPaper(text, meta, it.name);
+      const w = { i:'PDF_' + Date.now().toString(36) + Math.floor(Math.random()*1e6).toString(36),
+        t: g.title || it.name, y: g.year || 0, c: 0, v: '', f: '', sf: '', tpid: '', doi: g.doi || '',
+        a: g.abstract || '', ab: g.abstract ? 1 : 0,
+        au: g.authors.map(n => ['', n]), r: [], ce: [], s: [], rt: g.refs || [], src: it.name };
+      if(libAddWork(L, w)) ok++; else bad++;
+    }catch(err){ bad++; badNames.push(it.name); console.log('parse fail', it.name, err); }
+  }
+  saveLibs(); renderLibMain(); renderLibList();
+  toast('导入完成：成功 ' + ok + ' 篇，失败 ' + bad + ' 篇' + (badNames.length ? '（' + badNames.slice(0,3).join('、') + '）' : ''));
+}
+
+updateCountLabels();
 showLogin();
 </script>
 </body>
