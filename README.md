@@ -5,16 +5,27 @@
 
 ## 目录
 
-- demo/       Electron 桌面 Demo（3400 篇 · 5 个核科学主题）— 见 demo/说明.txt
-- server/     查询层原型（DuckDB + Parquet + HTTP API；量级测试见 server/README.md）
-- pipeline/   数据抓取与构建脚本（带中间数据）— 见 pipeline/README.md
-- 说明.txt    文件夹说明
+- demo/      Electron 桌面端（40 万篇 · 27 个领域 / 300 种期刊 / 个人文库）— 见 demo/说明.txt
+- server/    查询层原型（DuckDB + Parquet + HTTP API）— 见 server/README.md
+- pipeline/  数据抓取与构建脚本 — 见 pipeline/README.md
+- 说明.txt   文件夹说明
+
+## 现在能做什么
+
+- 登录页：ORCID / 邮箱 / GitHub（本机模拟，不联网）
+- 领域球图：27 个领域球（大小=篇数）＋ 交叉领域小球；球缓慢漂移、轻碰反弹
+- 第一种分类：领域 → 细分领域（如 医学 → Surgery / Cardiology…）→ 文献
+- 第二种分类：按期刊名（索引 300 种，可搜名称；如 Cancer Research 388 篇）
+- 文献图谱：相似文献 / 参考文献 / 被引 / 同作者 / 更早 / 更晚，摘要点开时才加载
+- 个人文库（可建多个、自定义名称）：从大图谱「＋加入文库」，或导入 PDF / ZIP（自动识别标题、作者、年份、DOI、摘要、参考文献）
+- 个人知识图谱：打开任一文库即看它自己的关系图（文库内按标题+摘要算相似）
 
 ## 快速开始（Demo）
 
     cd demo
     npm install --registry=https://registry.npmmirror.com
     双击 启动.bat
+    或直接运行打好的包：dist/yinmai-0.1.0-portable.exe（单文件）
 
 （可选）查询服务：
 
@@ -25,17 +36,28 @@
 
 ## 数据
 
-OpenAlex（CC0）· 5 个核科学主题 × 被引前 600（T10597 为 1000）→ 3400 篇；
-1523 篇有摘要；集合内引用边 18909；文本相似边 16944。
-服务端另有 1975 篇「被引但不在集合内」的高频参考文献（works 共 5375）。
-抓数与构建脚本在 pipeline/，可重跑（重跑结果与仓库内 data.js / parquet 逐字节一致）。
+- OpenAlex（CC0）快照 2026-10-01 / 2026-08-01 两个分片 → 40 万篇，覆盖 27 个 field
+- 摘要 254,951 篇有（63.7%）；其余 OpenAlex 源头就没有（界面会注明）
+- 相似边 1,900,408 条（同领域内 标题+摘要 TF-IDF，每篇前 5）
+- 领域球图索引：demo/data/fields_index.js（含中文名、细分领域、交叉领域）
+- 期刊索引：demo/data/journals_index.js（前 300 种）
+- 按领域分片：demo/data/f_<fid>.js（lite，不含摘要）；摘要桶：demo/data/abs/ab_<fid>_<k>.js（16 桶，点开某篇时才加载那一桶）
+- 原有 3400 篇核科学核心数据仍在 demo/data.js
+- 服务端 parquet：works 405,375 行（works_p1/p2.parquet），refs 109,027，sims 1,917,352
+
+## 内存
+
+- 切换领域时卸载上一个领域的分片（只留当前领域）
+- 摘要按 1/16 桶懒加载，列表/搜索不再复制一份索引数组
+- 载入「医学」53,181 篇后 JS 堆 ~130MB，进程总计约 0.6GB；登录页基线约 0.4GB
 
 ## 自检
 
     cd demo
-    set YM_EVAL_FILE=tests\smoke.js
+    set YM_EVAL_FILE=tests\verify_all.js
     node_modules\electron\dist\electron.exe .
+    # 还有 tests\verify_lib_edge.js（文库边界）、tests\fieldmap_v2.js（领域/细分/期刊）、tests\mem_low_check.js
 
 ## 许可证
 
-AGPL-3.0，见 LICENSE。
+AGPL-3.0（见 LICENSE）。

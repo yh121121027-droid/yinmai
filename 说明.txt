@@ -7,7 +7,7 @@
 
 一、目录
 --------
-demo/      Electron 桌面端（3400 篇 · 5 个核科学主题）——见 demo/说明.txt
+demo/      Electron 桌面端（40 万篇 · 27 领域 · 300 期刊 · 个人文库）——见 demo/说明.txt
 server/    查询层原型（DuckDB + Parquet + HTTP API）——见 server/README.md
 pipeline/  数据抓取与构建脚本（含中间数据）——见 pipeline/README.md
 README.md  项目入口
@@ -16,7 +16,10 @@ LICENSE    AGPL-3.0
 二、怎么跑
 ----------
 见 README.md 的「快速开始」「自检」。
+打好的安装包：demo/dist/yinmai-0.1.0-portable.exe（单文件，双击即用）。
 
 三、数据
 --------
-OpenAlex（CC0）公开数据；引用计数、参考文献、主题分类均来自 OpenAlex。
+OpenAlex（CC0）公开数据；引用计数、参考文献、主题分类、期刊来源均来自 OpenAlex。
+40 万篇（27 个领域）+ 原有 3400 篇核科学核心数据集（data.js）。
+摘要 254,951 篇有（63.7%），其余是 OpenAlex 源头就没有摘要。

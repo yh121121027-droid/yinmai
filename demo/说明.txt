@@ -4,60 +4,62 @@
 怎么启动
 --------
 双击「启动.bat」。窗口 1480×920，最小 1000×620。
+或者直接跑打好的单文件包：dist\yinmai-0.1.0-portable.exe
 
 （可选）查询服务：双击 ..\server\启动服务端.bat（监听 127.0.0.1:8791）。
-  服务端起来后，顶栏右上角显示「● 查询服务在线」，点开某篇详情时会补出集合外的参考文献；
-  没起就显示「○ 离线（内置包）」，只用 data.js 里的数据，不报错。
+  服务端起来后，顶栏右上角显示「● 查询服务在线」；没起就显示「○ 离线（内置包）」。
 
 若提示找不到 Electron 运行时：在该文件夹里运行
   npm install --registry=https://registry.npmmirror.com
-（Electron 二进制若下载失败，可从 npmmirror 镜像手动下载
- electron-v33.4.11-win32-x64.zip 解压到 node_modules/electron/dist）
 
 文件
 ----
-index.html  界面（图谱 / 列表 / 详情 / 主题下拉 / 在线徽章，无框架，原生 JS + SVG）
-data.js     数据：3400 篇 · 5 个核科学主题
-main.js     Electron 主进程（窗口、外链、YM_SHOT 截图自检、YM_EVAL 脚本自检）
-package.json
-启动.bat    启动器（清 ELECTRON_RUN_AS_NODE 后拉起 electron）
+index.html      界面（登录页 / 领域球图 / 细分领域 / 期刊 / 图谱 / 列表 / 详情 / 我的文库）
+data.js         3400 篇核科学核心数据（原 5 主题数据集）
+data/fields_index.js    27 个领域索引：名称（中英）、篇数、subs 细分领域、cross 交叉领域
+data/journals_index.js  前 300 种期刊（source.type=journal）及在各领域的篇数
+data/f_<fid>.js         按领域分片（lite：无摘要）
+data/abs/ab_<fid>_<k>.js 摘要 16 桶/领域，点开某篇时加载它所在那一桶
+lib/pdf.min.js + pdf.worker.min.js + jszip.min.js   导入 PDF/ZIP 用
+main.js         Electron 主进程（窗口、外链、sandbox、禁用页面跳转、YM_SHOT / YM_EVAL 自检）
+package.json    electron-builder 打包配置（portable）
+启动.bat        启动器
 
-数据怎么来的
-------------
-OpenAlex（CC0）：5 个核科学主题各取被引前 600（T10597 实际 1000，含早先存量）
-  T10597 Nuclear reactor physics and engineering   1000
-  T11242 Nuclear Materials and Properties           600
-  T10346 Magnetic confinement fusion research       600
-  T12299 Radiation Shielding Materials Analysis     600
-  T12560 Nuclear Engineering Thermal-Hydraulics     600
-合计 3400 篇；1523 篇有摘要（45%，OpenAlex 本来就有一半论文没有摘要）；
-集合内引用边 18909 条；
-文本相似边 16944 条（标题+摘要，词级 TF-IDF 余弦，每篇取前 5 且 ≥0.12）；
-作者清单：出现次数最多的前 80 位。
-服务端额外有 1975 篇「被引但不在集合内」的高频参考文献（works 共 5375 篇，仅在线时可用）。
-抓数与构建脚本在 ..\pipeline\，见其中的 README.md。
-
-界面用法
+界面流程
 --------
-左栏：主题下拉（全部主题 3400 + 5 个主题）；热门论文 TOP 30（按被引）；作者 TOP 20。
-中栏：图谱。节点大小＝被引次数，颜色按年份（紫→青绿）。灰实线＝文本相似，橙实线＝引用。
-      点节点选中并高亮邻居；空白处点取消；滚轮缩放；拖拽平移；点节点可拖动。
-      列表视图：前 400 行，点行选中。
-右栏：详情——年份、被引、期刊、作者、DOI、摘要；六种展开：
-      相似文献 / 参考文献 / 被引 / 同作者 / 更早 / 更晚，点条目把论文加进图谱；
-      「全加进图谱」一次加 8 篇。
-顶部：搜索标题与作者；右上是 图谱 / 列表 切换 和 服务端状态徽章。
+1) 登录页：ORCID / 邮箱 / GitHub（本机模拟，不存密码；ORCID 与邮箱要填 ID/地址）
+2) 领域球图：
+   - 27 个领域球（球大小＝篇数，球下写领域中文名 + 篇数），15 个交叉领域小球（取前 10 个显示）
+   - 球缓慢漂移、彼此轻碰反弹；悬停放大描边；点球进入
+   - 球与球不重叠、标签不压球（按文字宽度占位排版）
+   - 右上：按领域 / 按期刊 / 搜索期刊名 / 我的文库
+3) 按领域：点领域球 → 细分领域球（如 医学 → Surgery 4.8k …）→ 点细分领域 → 图谱
+4) 按期刊：显示前 40 种期刊球，可搜名称；点期刊 → 该期刊文献的图谱（自动加载相关领域分片）
+5) 点交叉领域小球 → 两个领域一起看
+6) 图谱：点节点看详情；右侧相似/参考文献/被引/同作者/更早/更晚；点条目加进图谱
+7) 我的文库：新建 / 改名 / 删除；「＋加入文库」把当前文献加进去；
+   导入 PDF / ZIP（自动识别标题、作者、年份、DOI、摘要、参考文献）；
+   「打开知识图谱」→ 只用文库内文献画图（文库内相似度客户端算）；
+   关掉重开还在（localStorage）；可多个文库、自定义名字
+
+字体
+----
+中文：正文宋体，标题/可点击处黑体，摘要与提示楷体；英文与数字 Times New Roman。
+
+数据与内存
+----------
+40 万篇（27 领域）＋ 3400 篇核心；摘要 254,951 篇（63.7%，其余源数据没有）
+相似边 1,900,408 条（同领域内 标题+摘要 TF-IDF，前 5）
+切领域时卸载旧分片；摘要按桶懒加载；搜索不再建副本索引
+载入医学 53,181 篇后 JS 堆 ≈130MB，进程总 ≈0.6GB（登录页基线 ≈0.4GB）
 
 自检（不用手点）
 ----------------
 YM_SHOT=路径                 载入 4 秒后截图并退出
 YM_EVAL=一段JS               载入 2.5 秒后执行并打印 EVAL_RESULT
-YM_EVAL_FILE=js文件          同上，从文件读（方便多行）
-例：set YM_EVAL_FILE=tests\smoke.js && node_modules\electron\dist\electron.exe .
-
-当前进度
---------
-已完成：数据（3400 篇 / 5 主题 / 1523 摘要）、界面、Electron 桌面壳、启动器、
-        主题下拉、服务端接入（在线/离线双路 + 徽章）、截图与脚本自检。
-还没做：全量交互回归（主要路径已脚本测过）、打包 .exe、开仓库（AGPL-3.0）、
-        搜索接 Meilisearch。
+YM_EVAL_FILE=js文件          同上，从文件读
+tests/verify_all.js      全流程（登录→领域→细分→详情→摘要懒加载→搜索→列表→切领域→期刊→交叉）
+tests/verify_lib_edge.js 文库边界（空名、重复加入、删库、图谱）
+tests/fieldmap_v2.js     领域/细分/期刊三种球图
+tests/mem_low_check.js   内存与懒加载
+例：set YM_EVAL_FILE=tests\verify_all.js && node_modules\electron\dist\electron.exe .
