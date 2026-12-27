@@ -534,6 +534,7 @@ function renderDetail(){
   if(!state.sel){ el.innerHTML = overviewHTML(); bindDetail(); return; }
   const w = byId.get(state.sel);
   el.innerHTML = workHTML(w);
+  if(w && w.a === undefined && w.ab) ensureAbsLoaded(w);
   bindDetail();
 }
 function overviewHTML(){
@@ -543,7 +544,7 @@ function overviewHTML(){
     <div class="meta">数据：OpenAlex 主题「${esc(META.topic)}」· ${META.n} 篇 · ${esc(META.source)}</div></div>
   <div class="stats">
     <div class="stat"><b>${META.n}</b><span>论文</span></div>
-    <div class="stat"><b>${WORKS.filter(w=>w.a).length}</b><span>有摘要</span></div>
+    <div class="stat"><b>${WORKS.filter(w=>w.a||w.ab).length}</b><span>有摘要</span></div>
     <div class="stat"><b>${WORKS.reduce((s,w)=>s+(w.s||[]).length,0)}</b><span>相似边</span></div>
   </div>
   <div class="sec"><h3>怎么用</h3>
@@ -573,7 +574,7 @@ function workHTML(w){
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
-  ${w.a?`<div class="sec"><h3>摘要</h3><div class="abs">${esc(w.a)}</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`}
+  ${w.a?`<div class="sec"><h3>摘要</h3><div class="abs">${esc(w.a)}</div></div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
     ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
   </div>
@@ -610,13 +611,24 @@ function bindDetail(){
 
 /* 搜索 */
 const qel = $('#q'), qres = $('#qres');
-let idx = [];
-function rebuildIdx(){ idx = WORKS.map(w => ({i:w.i, tp:w.tpid, f:w.f||'', s:(w.t+' '+(w.au||[]).map(a=>a[1]).join(' ')).toLowerCase()})); }
-rebuildIdx();
+function rebuildIdx(){}
+function searchHits(v){
+  v = v.toLowerCase();
+  const out = [];
+  for(const x of WORKS){
+    if(state.topic && x.tpid !== state.topic) continue;
+    if(state.sf && x.sf !== state.sf) continue;
+    if(state.venue && x.v !== state.venue) continue;
+    if(state.field && !(Array.isArray(state.field) ? state.field.indexOf(x.f) >= 0 : x.f === state.field)) continue;
+    const s = x.t + ' ' + (x.au||[]).map(a=>a[1]).join(' ');
+    if(s.toLowerCase().indexOf(v) >= 0){ out.push(x); if(out.length >= 15) break; }
+  }
+  return out;
+}
 qel.addEventListener('input', () => {
   const v = qel.value.trim().toLowerCase();
   if(!v){ qres.style.display='none'; return; }
-  const hits = idx.filter(x=>(!state.topic||x.tp===state.topic)&&(!state.sf||x.sf===state.sf)&&(!state.venue||x.v===state.venue)&&(!state.field||(Array.isArray(state.field)?state.field.indexOf(x.f)>=0:x.f===state.field))&&x.s.includes(v)).slice(0,15);
+  const hits = searchHits(v);
   qres.innerHTML = hits.length ? hits.map(h=>{ const w=byId.get(h.i);
       return `<div class="qi" data-i="${h.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)}</span></div>`;}).join('')
     : '<div class="qi"><span>没有匹配</span></div>';
@@ -826,6 +838,7 @@ async function _enterFocused(fid){
 }
 async function enterFieldSub(fid, sf){
   showApp();
+  pruneFields([fid]);
   state.field = fid; state.sf = sf || ''; state.venue = ''; state.topic = '';
   const sel = document.getElementById('fsel'); if(sel) sel.value = fid;
   const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
@@ -833,6 +846,7 @@ async function enterFieldSub(fid, sf){
 }
 async function enterFieldPair(a, b){
   showApp();
+  pruneFields([a, b]);
   state.field = [a, b]; state.sf = ''; state.venue = ''; state.topic = '';
   const sel = document.getElementById('fsel'); if(sel) sel.value = '';
   await Promise.all([loadShard(a), loadShard(b)]);
@@ -843,10 +857,13 @@ async function enterFieldPair(a, b){
 }
 async function enterJournal(name, fmap){
   showApp();
+  pruneFields(Object.keys(fmap || {}));
   state.field = null; state.sf = ''; state.topic = ''; state.venue = name;
   const sel = document.getElementById('fsel'); if(sel) sel.value = '';
   const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
-  const fids = Object.keys(fmap || {});
+  let fids = Object.keys(fmap || {}).filter(f => (fmap[f] || 0) >= 5);
+  if(!fids.length) fids = Object.keys(fmap || {});
+  fids = fids.sort((a,b)=>fmap[b]-fmap[a]).slice(0,4);
   await Promise.all(fids.map(f => loadShard(f).catch(e => console.log(e))));
   state.graphIds.clear();
   poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
@@ -865,6 +882,47 @@ function poolWorks(){
   return arr;
 }
 const _shardP = {};
+const loadedFids = new Set();
+function pruneFields(keepArr){
+  const keep = new Set(keepArr || []);
+  let changed = false;
+  for(const f of [...loadedFids]){
+    if(keep.has(f)) continue;
+    const rest = [];
+    for(const w of WORKS){ if(w.f === f) byId.delete(w.i); else rest.push(w); }
+    WORKS.length = 0; for(const w of rest) WORKS.push(w);
+    loadedFids.delete(f); changed = true;
+  }
+  if(changed){
+    authorWorks.clear();
+    for(const w of WORKS) (w.au||[]).forEach(([aid])=>{ if(!aid) return; let a=authorWorks.get(aid); if(!a){ a=[]; authorWorks.set(aid, a); } a.push(w.i); });
+    for(const id of [...state.graphIds]) if(!byId.has(id)) state.graphIds.delete(id);
+  }
+}
+const _absPending = {};
+function absBucketOf(id){ let hh = 0; for(let i=0;i<id.length;i++) hh = (hh*31 + id.charCodeAt(i))>>>0; return hh % 16; }
+function loadAbsBucket(fid, k){
+  const key = 'ab_' + fid + '_' + k;
+  if(_absPending[key]) return _absPending[key];
+  _absPending[key] = new Promise(res => {
+    const s = document.createElement('script');
+    s.src = 'data/abs/' + key + '.js';
+    s.onload = () => res(1);
+    s.onerror = () => res(0);
+    document.head.appendChild(s);
+  });
+  return _absPending[key];
+}
+function ensureAbsLoaded(w){
+  const fid = w.f || '_';
+  const k = absBucketOf(w.i);
+  loadAbsBucket(fid, k).then(() => {
+    const mp = window.YM_ABS || {};
+    const a = mp[w.i];
+    w.a = (a === undefined ? '' : a);
+    if(state.sel === w.i) renderDetail();
+  });
+}
 function loadShard(fid){
   if(window.YM_SHARDS && YM_SHARDS[fid] && YM_SHARDS[fid].works) return Promise.resolve(0);
   if(_shardP[fid]) return _shardP[fid];
@@ -879,6 +937,7 @@ function loadShard(fid){
           (w.au||[]).forEach(([aid])=>{ if(!aid) return; if(!authorWorks.has(aid)) authorWorks.set(aid, []); authorWorks.get(aid).push(w.i); }); } });
         (sh.works||[]).forEach(w=>{ if(w.y){ minY=Math.min(minY,w.y); maxY=Math.max(maxY,w.y); } });
       }
+      loadedFids.add(fid);
       rebuildIdx();
       res(add);
     };
@@ -896,6 +955,7 @@ function loadShard(fid){
   document.getElementById('nfield').textContent = F.list.length + ' 个';
   sel.onchange = async () => {
     state.field = sel.value;
+    pruneFields(sel.value ? [sel.value] : []);
     state.topic = ''; state.sf = ''; state.venue = '';
     const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
     if(state.field){

@@ -2,6 +2,8 @@ const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
+app.commandLine.appendSwitch('enable-precise-memory-info');
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1480,
