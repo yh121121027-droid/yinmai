@@ -206,6 +206,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 #intro{position:fixed;inset:0;z-index:400;background:#fff;display:flex;align-items:center;justify-content:center;
   transition:opacity .4s ease}
 #intro.fade{opacity:0;pointer-events:none}
+#intro.shrink{background:transparent;transition:background .6s ease}
 #intro video{height:100%;max-height:100vh;max-width:100%;object-fit:contain;background:#fff}
 </style>
 </head>
@@ -290,7 +291,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
   <div id="dlgbtns"><button id="dlgcancel">取消</button><button id="dlgok">确定</button></div>
 </div></div>
 <div id="toast"></div>
-<div id="intro"><video id="introVid" src="intro.mp4" playsinline></video></div>
+<div id="intro"><video id="introVid" src="intro.mp4" playsinline muted></video></div>
 <div id="login">
   <div class="logincard">
     <img src="icon.png" alt="科研狗"/>
@@ -1464,19 +1465,35 @@ async function importFiles(files){
 let _introDone = false;
 function endIntro(){
   if(_introDone) return; _introDone = true;
-  const box = document.getElementById('intro');
-  if(box){ box.classList.add('fade'); setTimeout(()=>{ box.style.display='none'; }, 420); }
-  if(!state.user) showLogin();
+  const box = document.getElementById('intro'), v = document.getElementById('introVid');
+  const finish = () => { if(box) box.style.display = 'none'; if(!state.user) showLogin(); };
+  const img = document.querySelector('#login .logincard img');
+  if(box && v && img){
+    const vr = v.getBoundingClientRect(), ir = img.getBoundingClientRect();
+    if(vr.width > 10 && ir.width > 10){
+      const sc = ir.width / vr.width;
+      const dx = (ir.left + ir.width/2) - (vr.left + vr.width/2);
+      const dy = (ir.top + ir.height/2) - (vr.top + vr.height/2);
+      box.classList.add('shrink');
+      v.style.transformOrigin = 'center center';
+      v.style.transition = 'transform .62s cubic-bezier(.25,.8,.3,1), border-radius .62s ease';
+      v.style.borderRadius = '20px';
+      requestAnimationFrame(()=>{ v.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + sc.toFixed(4) + ')'; });
+      setTimeout(finish, 660);
+      return;
+    }
+  }
+  finish();
 }
 function startIntro(){
   const box = document.getElementById('intro'), v = document.getElementById('introVid');
   if(!box || !v){ showLogin(); return; }
-  box.addEventListener('click', endIntro);
+  v.muted = true;   // 开场不出声
   v.addEventListener('ended', endIntro);
   v.addEventListener('error', endIntro);
-  try{ const pr = v.play(); if(pr && pr.catch) pr.catch(()=>{ /* 自动播放被拦：直接进 */ endIntro(); }); }
+  try{ const pr = v.play(); if(pr && pr.catch) pr.catch(()=>{ endIntro(); }); }
   catch(e){ endIntro(); }
-  setTimeout(endIntro, 4500);   // 保险丝
+  setTimeout(endIntro, 5000);   // 保险丝
 }
 
 updateCountLabels();
