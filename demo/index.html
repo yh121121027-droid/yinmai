@@ -191,6 +191,13 @@ h1,h2,h3{font-family:"Times New Roman","SimHei","黑体",sans-serif}
 button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw,.addall,
 .node,.node text,.fball text,.xball,#listview tr,[data-add],[data-addlib],[data-addall]{font-family:"Times New Roman","SimHei","黑体",sans-serif}
 .abs,.notice,.dhead .meta{font-family:"Times New Roman","KaiTi","楷体",serif}
+
+/* 领域球观感 */
+.fball circle{stroke:#fff;stroke-width:2.5;filter:drop-shadow(0 3px 5px #1c203026)}
+.fball:hover circle{stroke:#2a3352;stroke-width:3;filter:drop-shadow(0 4px 8px #1c203040)}
+.xball circle{filter:drop-shadow(0 2px 4px #1c203020)}
+#fvhead h2{font-size:18px}
+#fvhead .tip{font-size:12.5px}
 </style>
 </head>
 <body>
@@ -887,17 +894,6 @@ function drawFieldMap(){
     c.setAttribute('fill', PAL[ci % PAL.length]); c.setAttribute('fill-opacity', .92);
     ci++;
     gg.appendChild(c);
-    if(it.kind === 'field'){
-      const fit = (it.r * 1.5) / Math.max(1, it.label.length);
-      const fsIn = Math.max(10, Math.min(16, fit));
-      const maxc = fit >= 10 ? it.label.length : Math.max(2, Math.floor((it.r * 1.5) / fsIn));
-      const t0 = ns('text'); t0.textContent = it.label.slice(0, maxc);
-      t0.setAttribute('x', it.x); t0.setAttribute('y', it.y + 5); t0.setAttribute('text-anchor', 'middle');
-      t0.setAttribute('font-size', fsIn);
-      t0.setAttribute('font-weight', '700'); t0.setAttribute('fill', '#ffffff');
-      t0.setAttribute('paint-order', 'stroke'); t0.setAttribute('stroke', '#00000066'); t0.setAttribute('stroke-width', '3');
-      gg.appendChild(t0);
-    }
     const t1 = ns('text');
     t1.textContent = it.nm;
     t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 16); t1.setAttribute('text-anchor', 'middle');
@@ -922,7 +918,7 @@ function drawFieldMap(){
   const xballs = [];
   if(showCross){
     const xplaced = [];
-    for(const c of (F.cross || [])){
+    for(const c of (F.cross || []).slice(0, 10)){
       const A = placed.find(x=>x.fid===c.a && x.kind==='field'), B = placed.find(x=>x.fid===c.b && x.kind==='field');
       if(!A || !B) continue;
       const r = Math.max(7, Math.min(20, 6 + Math.sqrt(c.n)*0.09));
@@ -939,7 +935,7 @@ function drawFieldMap(){
       }
       const gg = ns('g'); gg.setAttribute('class', 'xball');
       const cc = ns('circle'); cc.setAttribute('cx', bx); cc.setAttribute('cy', by); cc.setAttribute('r', r);
-      cc.setAttribute('fill', PAL[(parseInt(c.a,10) + parseInt(c.b,10)) % 12]); cc.setAttribute('fill-opacity', .92); gg.appendChild(cc);
+      cc.setAttribute('fill', PAL[(parseInt(c.a,10) + parseInt(c.b,10)) % 12]); cc.setAttribute('fill-opacity', .8); gg.appendChild(cc);
       const tt = ns('text'); tt.textContent = lbl;
       tt.setAttribute('x', bx); tt.setAttribute('y', by + r + 14); tt.setAttribute('text-anchor', 'middle');
       tt.setAttribute('font-size', 11.5); tt.setAttribute('fill', '#2a3352'); tt.setAttribute('font-weight', '600');

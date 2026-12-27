@@ -22,6 +22,7 @@
       "index.html",
       "data.js",
       "data/**/*",
+      "lib/**/*",
       "icon.png",
       "icon.ico",
       "package.json"
@@ -40,7 +41,7 @@
     "portable": {
       "artifactName": "yinmai-${version}-portable.exe"
     },
-    "compression": "store",
+    "compression": "normal",
     "asar": true
   },
   "dependencies": {
