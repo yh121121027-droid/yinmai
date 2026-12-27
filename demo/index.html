@@ -121,6 +121,31 @@ main{flex:1;display:flex;min-height:0}
 ::-webkit-scrollbar-thumb{background:#d5d9e6;border-radius:6px;border:2px solid #fff}
 @media (max-width:1100px){ #side{width:230px;flex-basis:230px} #detail{width:290px;flex-basis:290px} }
 @media (max-width:900px){ #detail{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-8px 0 30px #0002} #side{display:none} }
+
+/* ---- 登录页 ---- */
+#login{position:fixed;inset:0;z-index:200;background:linear-gradient(160deg,#eef1ff,#f6f7fb 60%);display:flex;align-items:center;justify-content:center}
+.logincard{width:380px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px 28px 20px;box-shadow:0 20px 60px #1c20301f;text-align:center}
+.logincard img{width:96px;height:96px;border-radius:20px;object-fit:cover}
+.logincard h1{margin:10px 0 2px;font-size:22px}
+.logincard p.sub{margin:0 0 16px;color:var(--muted);font-size:12px}
+.loginbtn{display:block;width:100%;margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;font:inherit;cursor:pointer;text-align:center}
+.loginbtn:hover{border-color:var(--accent);color:var(--accent)}
+.loginbtn.orcid{background:#a6ce39;border-color:#a6ce39;color:#fff;font-weight:600}
+.loginbtn.github{background:#24292f;color:#fff;border-color:#24292f;font-weight:600}
+.loginhint{margin-top:12px;font-size:11px;color:#9aa1b5}
+.loginform input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit}
+.loginform .row{display:flex;gap:8px;margin-top:8px}
+.loginform .row button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
+/* ---- 领域地图 ---- */
+#fieldview{position:fixed;inset:0;z-index:150;background:var(--bg);display:none;flex-direction:column}
+#fvhead{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line)}
+#fvhead h2{margin:0;font-size:15px}
+#fvhead span.tip{font-size:12px;color:var(--muted)}
+#fmapsvg{flex:1;width:100%;height:100%;display:block}
+.fball{cursor:pointer}
+.fball circle{stroke:#fff;stroke-width:2}
+.fball text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;pointer-events:none}
+.xball{cursor:pointer}
 </style>
 </head>
 <body>
@@ -137,9 +162,12 @@ main{flex:1;display:flex;min-height:0}
       <button data-v="graph" class="on">图谱</button>
       <button data-v="list">列表</button>
     </nav>
+    <button id="tofields" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer;color:var(--muted)">领域地图</button>
   </header>
   <main>
     <aside id="side">
+      <div class="sidehead"><h2>领域</h2><span class="n" id="nfield"></span></div>
+      <select id="fsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
       <div class="sidehead"><h2>主题</h2><span class="n" id="ntopic"></span></div>
       <select id="tpsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
       <div class="sidehead"><h2>热门论文 TOP 30</h2><span class="n" id="nhot"></span></div>
@@ -163,7 +191,34 @@ main{flex:1;display:flex;min-height:0}
     <aside id="detail"></aside>
   </main>
 </div>
+
+<div id="login">
+  <div class="logincard">
+    <img src="icon.png" alt="科研狗"/>
+    <h1>引脉</h1>
+    <p class="sub">文献关系图谱 · 先登录</p>
+    <div id="loginstep1">
+      <button class="loginbtn orcid" data-m="orcid">用 ORCID 登录</button>
+      <button class="loginbtn" data-m="email">用邮箱登录</button>
+      <button class="loginbtn github" data-m="github">用 GitHub 登录</button>
+    </div>
+    <div id="loginstep2" class="loginform" style="display:none">
+      <input id="loginInput" value=""/>
+      <div class="row"><button id="loginBack">返回</button><button id="loginGo">登录</button></div>
+    </div>
+    <div class="loginhint">本地演示：三种方式均在本机模拟，不联网、不上传任何东西。</div>
+  </div>
+</div>
+<div id="fieldview">
+  <div id="fvhead">
+    <h2>选择领域</h2>
+    <span class="tip">点大球进入该领域；球与球之间的小球是交叉领域（点它 = 两个领域一起看）</span>
+    <span id="fvuser" style="margin-left:auto;font-size:12px;color:var(--muted)"></span>
+  </div>
+  <svg id="fmapsvg"></svg>
+</div>
 <script src="data.js"></script>
+<script src="data/fields_index.js"></script>
 <script>
 "use strict";
 const WORKS = KB.works, META = KB.meta;
@@ -176,7 +231,7 @@ WORKS.forEach(w => w.au.forEach(([aid, nm]) => {
   authorWorks.get(aid).push(w.i);
 }));
 
-const state = { view:'graph', sel:null, graphIds:new Set(), hover:null, topic:'' };
+const state = { view:'graph', sel:null, graphIds:new Set(), hover:null, topic:'', field:'' };
 
 /* ---------- 本地查询服务（可选）：连上就联网展开，连不上就用内置包 ---------- */
 const SRV = { base: 'http://127.0.0.1:8791', ok: false };
@@ -237,7 +292,7 @@ function fmtC(n){ return n >= 1000 ? (n/1000).toFixed(1)+'k' : String(n); }
 
 /* ---------- 左侧 ---------- */
 function renderSide(){
-  const pool = state.topic ? WORKS.filter(w=>w.tpid===state.topic) : WORKS;
+  const pool = poolWorks();
   const hot = pool.slice().sort((a,b)=>b.c-a.c).slice(0,30);
   $('#nhot').textContent = WORKS.length + ' 篇';
   $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot" data-id="${w.i}">
@@ -311,7 +366,7 @@ function rebuildGraph(){
     t.textContent = (n.w.t||'').slice(0, 28) + ((n.w.t||'').length>28?'…':'');
     t.setAttribute('font-size', 9); t.setAttribute('fill', '#333a52');
     t.setAttribute('text-anchor','middle'); t.setAttribute('dy', -n.r - 4);
-    t.setAttribute('opacity', .0);
+    t.setAttribute('opacity', .88);
     g.appendChild(t);
     g.dataset.id = n.id;
     nodeG.appendChild(g);
@@ -393,7 +448,7 @@ function updateHighlight(){
   if(!state.sel){
     G.nodeEls.forEach(g=>g.classList.remove('fade'));
     G.linkEls.forEach(g=>g.classList.remove('fade','hl'));
-    G.nodeEls.forEach(g=>{ const t=g.querySelector('text'); if(t) t.setAttribute('opacity', .0); });
+    G.nodeEls.forEach(g=>{ const t=g.querySelector('text'); if(t) t.setAttribute('opacity', .88); });
     return;
   }
   const near = neighbors(state.sel);
@@ -401,7 +456,7 @@ function updateHighlight(){
     const id = G.nodes[i].id;
     g.classList.toggle('fade', !near.has(id));
     const t = g.querySelector('text');
-    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0);
+    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0.15);
   });
   G.linkEls.forEach((g,i)=>{
     const l = G.links[i];
@@ -493,8 +548,9 @@ function workHTML(w){
   const refs = (w.r||[]).slice(0,8);
   const ces = (w.ce||[]).slice(0,8);
   const sameAu = w.au.length ? (authorWorks.get(w.au[0][0])||[]).filter(i=>i!==w.i).slice(0,8) : [];
-  const earlier = WORKS.filter(x=>x.y && w.y && x.y < w.y).sort((a,b)=>b.c-a.c).slice(0,5);
-  const later = WORKS.filter(x=>x.y && w.y && x.y > w.y).sort((a,b)=>b.c-a.c).slice(0,5);
+  const _pool = poolWorks();
+  const earlier = _pool.filter(x=>x.y && w.y && x.y < w.y).sort((a,b)=>b.c-a.c).slice(0,5);
+  const later = _pool.filter(x=>x.y && w.y && x.y > w.y).sort((a,b)=>b.c-a.c).slice(0,5);
   const li = (id, extra) => { const x = byId.get(id); if(!x) return '';
     return `<div class="ritem" data-add="${id}"><span class="t">${esc(x.t.slice(0,110))}</span><span class="m">${x.y||''} · ${fmtC(x.c)}</span>${extra||''}</div>`; };
 
@@ -543,11 +599,13 @@ function bindDetail(){
 
 /* 搜索 */
 const qel = $('#q'), qres = $('#qres');
-const idx = WORKS.map(w => ({i:w.i, tp:w.tpid, s:(w.t+' '+(w.au||[]).map(a=>a[1]).join(' ')).toLowerCase()}));
+let idx = [];
+function rebuildIdx(){ idx = WORKS.map(w => ({i:w.i, tp:w.tpid, f:w.f||'', s:(w.t+' '+(w.au||[]).map(a=>a[1]).join(' ')).toLowerCase()})); }
+rebuildIdx();
 qel.addEventListener('input', () => {
   const v = qel.value.trim().toLowerCase();
   if(!v){ qres.style.display='none'; return; }
-  const hits = idx.filter(x=>(!state.topic||x.tp===state.topic)&&x.s.includes(v)).slice(0,15);
+  const hits = idx.filter(x=>(!state.topic||x.tp===state.topic)&&(!state.field||(Array.isArray(state.field)?state.field.indexOf(x.f)>=0:x.f===state.field))&&x.s.includes(v)).slice(0,15);
   qres.innerHTML = hits.length ? hits.map(h=>{ const w=byId.get(h.i);
       return `<div class="qi" data-i="${h.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)}</span></div>`;}).join('')
     : '<div class="qi"><span>没有匹配</span></div>';
@@ -561,7 +619,7 @@ document.addEventListener('click', e => { if(!e.target.closest('.searchwrap')) q
 
 /* 列表视图 */
 function renderList(){
-  const rows = (state.topic ? WORKS.filter(w=>w.tpid===state.topic) : WORKS).slice().sort((a,b)=>b.c-a.c);
+  const rows = poolWorks().slice().sort((a,b)=>b.c-a.c);
   $('#listview').innerHTML = `<table>
     <colgroup><col style="width:46%"><col style="width:9%"><col style="width:11%"><col style="width:16%"><col style="width:18%"></colgroup>
     <thead><tr><th>标题</th><th>年份</th><th>被引</th><th>作者</th><th>来源</th></tr></thead>
@@ -587,6 +645,182 @@ document.querySelectorAll('.tabs button').forEach(b => {
 });
 
 /* 启动：载入被引最高的 12 篇 */
+/* ---------- 登录 + 领域地图 ---------- */
+const loginEl = document.getElementById('login');
+const fieldviewEl = document.getElementById('fieldview');
+function showLogin(){ loginEl.style.display='flex'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='none'; }
+function showFields(){ loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); }
+function showApp(){ loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
+
+let _loginMode = '';
+document.querySelectorAll('.loginbtn').forEach(b => {
+  b.onclick = () => {
+    _loginMode = b.dataset.m;
+    if(_loginMode === 'github'){
+      state.user = {m:'github', name:'GitHub 用户'};
+      document.getElementById('fvuser').textContent = '已登录：' + state.user.name;
+      showFields(); return;
+    }
+    const inp = document.getElementById('loginInput');
+    inp.placeholder = _loginMode === 'orcid' ? 'ORCID iD，如 0000-0002-1825-0097' : '邮箱，如 you@example.com';
+    inp.value = '';
+    document.getElementById('loginstep1').style.display = 'none';
+    document.getElementById('loginstep2').style.display = 'block';
+    inp.focus();
+  };
+});
+document.getElementById('loginBack').onclick = () => {
+  document.getElementById('loginstep1').style.display = 'block';
+  document.getElementById('loginstep2').style.display = 'none';
+};
+document.getElementById('loginGo').onclick = () => {
+  const v = (document.getElementById('loginInput').value || '').trim();
+  if(!v) return;
+  state.user = {m:_loginMode, name: (_loginMode === 'orcid' ? 'ORCID ' : '邮箱 ') + v};
+  document.getElementById('fvuser').textContent = '已登录：' + state.user.name;
+  showFields();
+};
+document.getElementById('tofields').onclick = () => showFields();
+
+function fmColor(fid){
+  const hh = (parseInt(fid, 10) * 47 + 210) % 360;
+  return 'hsl(' + hh + ',62%,62%)';
+}
+function drawFieldMap(){
+  const svgMap = document.getElementById('fmapsvg');
+  const W = svgMap.clientWidth || 1100, H = svgMap.clientHeight || 700;
+  svgMap.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svgMap.innerHTML = '';
+  const F = window.YM_FIELDS; if(!F) return;
+  const NSX = 'http://www.w3.org/2000/svg';
+  const ns = x => document.createElementNS(NSX, x);
+  const list = F.list.filter(x=>x.id!=='_').map(x => Object.assign({}, x, {r: 14 + Math.sqrt(x.n) * 0.16}));
+  list.sort((a,b)=>b.r-a.r);
+  const cx = W/2, cy = H/2 + 10;
+  const placed = [];
+  for(const it of list){
+    let ok = false;
+    for(let k=0;k<6000;k++){
+      const ang = k*0.37, rad = 8 + k*0.85;
+      const x = cx + Math.cos(ang)*rad*1.45, y = cy + Math.sin(ang)*rad*0.95;
+      if(x-it.r<8 || x+it.r>W-8 || y-it.r<46 || y+it.r>H-26) continue;
+      if(placed.every(p => Math.hypot(p.x-x, p.y-y) > p.r+it.r+10)){ it.x=x; it.y=y; placed.push(it); ok=true; break; }
+    }
+    if(!ok){ it.x = cx; it.y = cy; }
+  }
+  const g = ns('g'); svgMap.appendChild(g);
+  for(const it of placed){
+    const gg = ns('g'); gg.setAttribute('class','fball');
+    const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
+    c.setAttribute('fill', fmColor(it.id)); c.setAttribute('fill-opacity', .88);
+    gg.appendChild(c);
+    const t1 = ns('text'); t1.textContent = it.zh || it.name || '未分类';
+    t1.setAttribute('x', it.x); t1.setAttribute('y', it.y - 2); t1.setAttribute('text-anchor','middle');
+    t1.setAttribute('font-size', Math.max(10, Math.min(16, it.r*0.45))); t1.setAttribute('fill', '#1c2030');
+    gg.appendChild(t1);
+    const t2 = ns('text'); t2.textContent = (it.n/1000).toFixed(1) + 'k';
+    t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + 14); t2.setAttribute('text-anchor','middle');
+    t2.setAttribute('font-size', 10); t2.setAttribute('fill', '#3d4560');
+    gg.appendChild(t2);
+    gg.onclick = () => enterField(it.id);
+    g.appendChild(gg);
+  }
+  for(const c of (F.cross || [])){
+    const A = placed.find(x=>x.id===c.a), B = placed.find(x=>x.id===c.b);
+    if(!A || !B) continue;
+    let mx = (A.x+B.x)/2, my = (A.y+B.y)/2;
+    for(let k=0;k<12;k++){
+      if(placed.every(p => Math.hypot(p.x-mx, p.y-my) > p.r + 8)) break;
+      mx += (B.y-A.y)*0.05; my -= (B.x-A.x)*0.05;
+    }
+    const r = Math.max(7, Math.min(20, 6 + Math.sqrt(c.n)*0.09));
+    const gg = ns('g'); gg.setAttribute('class','xball');
+    const cc = ns('circle'); cc.setAttribute('cx', mx); cc.setAttribute('cy', my); cc.setAttribute('r', r);
+    cc.setAttribute('fill', '#9aa7ff'); cc.setAttribute('fill-opacity', .92); gg.appendChild(cc);
+    const tt = ns('text'); tt.textContent = (A.zh||A.name).slice(0,3) + '×' + (B.zh||B.name).slice(0,3);
+    tt.setAttribute('x', mx); tt.setAttribute('y', my + r + 12); tt.setAttribute('text-anchor','middle');
+    tt.setAttribute('font-size', 10); tt.setAttribute('fill', '#5b6480');
+    gg.appendChild(tt);
+    gg.onclick = () => enterFieldPair(c.a, c.b);
+    g.appendChild(gg);
+  }
+}
+function enterField(fid){
+  showApp();
+  const sel = document.getElementById('fsel');
+  sel.value = fid;
+  sel.dispatchEvent(new Event('change'));
+}
+async function enterFieldPair(a, b){
+  showApp();
+  state.field = [a, b]; state.topic = '';
+  const sel = document.getElementById('fsel'); if(sel) sel.value = '';
+  await Promise.all([loadShard(a), loadShard(b)]);
+  state.graphIds.clear();
+  poolWorks().slice().sort((x,y)=>y.c-x.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+  state.sel = null; rebuildGraph(); renderDetail(); renderSide();
+  if(state.view === 'list') renderList();
+}
+
+// 领域筛选：按需加载分片（data/f_<fid>.js）
+function poolWorks(){
+  let arr = state.field
+    ? (Array.isArray(state.field) ? WORKS.filter(w => state.field.indexOf(w.f) >= 0) : WORKS.filter(w => w.f === state.field))
+    : WORKS;
+  if(state.topic) arr = arr.filter(w => w.tpid === state.topic);
+  return arr;
+}
+const _shardP = {};
+function loadShard(fid){
+  if(window.YM_SHARDS && YM_SHARDS[fid] && YM_SHARDS[fid].works) return Promise.resolve(0);
+  if(_shardP[fid]) return _shardP[fid];
+  _shardP[fid] = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'data/f_' + fid + '.js';
+    s.onload = () => {
+      const sh = window.YM_SHARDS && YM_SHARDS[fid];
+      let add = 0;
+      if(sh && sh.works){
+        sh.works.forEach(w => { if(!byId.has(w.i)){ byId.set(w.i, w); WORKS.push(w); add++;
+          (w.au||[]).forEach(([aid])=>{ if(!aid) return; if(!authorWorks.has(aid)) authorWorks.set(aid, []); authorWorks.get(aid).push(w.i); }); } });
+        (sh.works||[]).forEach(w=>{ if(w.y){ minY=Math.min(minY,w.y); maxY=Math.max(maxY,w.y); } });
+      }
+      rebuildIdx();
+      res(add);
+    };
+    s.onerror = () => rej(new Error('shard load fail: ' + fid));
+    document.head.appendChild(s);
+  });
+  return _shardP[fid];
+}
+(function(){
+  const sel = document.getElementById('fsel');
+  const F = window.YM_FIELDS;
+  if(!sel || !F) return;
+  sel.innerHTML = '<option value="">全部（已载入 ' + WORKS.length + '）</option>' +
+    F.list.map(x=>'<option value="'+x.id+'">'+String(x.name||'未分类').replace(/</g,'&lt;')+' · '+x.n+'</option>').join('');
+  document.getElementById('nfield').textContent = F.list.length + ' 个';
+  sel.onchange = async () => {
+    state.field = sel.value;
+    state.topic = '';
+    const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
+    if(state.field){
+      try{ await loadShard(state.field); }catch(e){ console.log(e); }
+      state.graphIds.clear();
+      poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+      state.sel = null;
+      rebuildGraph(); renderDetail();
+    } else {
+      state.graphIds.clear();
+      WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+      state.sel = null;
+      rebuildGraph(); renderDetail();
+    }
+    renderSide();
+    if(state.view==='list') renderList();
+  };
+})();
+
 // 主题下拉
 (function(){
   const sel = document.getElementById('tpsel');
@@ -603,6 +837,7 @@ document.querySelectorAll('.tabs button').forEach(b => {
 
 WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
 renderSide(); rebuildGraph(); renderDetail();
+showLogin();
 </script>
 </body>
 </html>

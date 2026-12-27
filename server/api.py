@@ -7,7 +7,7 @@ import duckdb
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data").replace("\\", "/")
 con = duckdb.connect()
 con.execute("PRAGMA threads=8")
-con.execute(f"CREATE VIEW works AS SELECT * FROM read_parquet('{BASE}/works.parquet')")
+con.execute(f"CREATE VIEW works AS SELECT * FROM read_parquet(['{BASE}/works_p1.parquet', '{BASE}/works_p2.parquet'])")
 con.execute(f"CREATE VIEW refs AS SELECT * FROM read_parquet('{BASE}/refs.parquet')")
 con.execute(f"CREATE VIEW sims AS SELECT * FROM read_parquet('{BASE}/sims.parquet')")
 con.execute(f"CREATE VIEW authors AS SELECT * FROM read_parquet('{BASE}/authors.parquet')")
