@@ -30,7 +30,8 @@
       "icon.ico",
       "package.json",
       "native/**",
-      "oauth.json.example"
+      "oauth.json.example",
+      "oauth.json"
     ],
     "win": {
       "icon": "icon.ico",
