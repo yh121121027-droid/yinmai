@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<script>(function(){try{if(localStorage.getItem("ym_theme")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}})();</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://api.openalex.org https://text.pollinations.ai https://api.siliconflow.cn https://open.bigmodel.cn https://openrouter.ai https://api.deepseek.com http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"/>
 <title>引脉 · 文献关系图谱 Demo</title>
 <link rel="icon" href="icon.png"/>
@@ -26,9 +27,9 @@ body{margin:0;font:13px/1.55 "Times New Roman","SimSun","宋体",serif;
 .brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:.4px}
 .searchwrap{position:relative;flex:1;max-width:520px;margin:0 auto}
 #q{width:100%;height:32px;border:1px solid var(--line);border-radius:9px;padding:0 12px;
-  background:#f5f6fa;font:inherit;color:var(--text);outline:none}
-#q:focus{background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px #1F6FD022}
-#qres{position:absolute;top:36px;left:0;right:0;background:#fff;border:1px solid var(--line);
+  background:var(--hover);font:inherit;color:var(--text);outline:none}
+#q:focus{background:var(--panel);border-color:var(--accent);box-shadow:0 0 0 3px #1F6FD022}
+#qres{position:absolute;top:36px;left:0;right:0;background:var(--panel);border:1px solid var(--line);
   border-radius:10px;box-shadow:0 12px 32px #1c20301c;max-height:340px;overflow:auto;display:none;z-index:40}
 #qres .qi{padding:8px 12px;cursor:pointer;border-bottom:1px solid #f2f3f8}
 #qres .qi:hover{background:var(--soft)}
@@ -37,16 +38,16 @@ body{margin:0;font:13px/1.55 "Times New Roman","SimSun","宋体",serif;
 .tabs{margin-left:auto;display:flex;background:#f2f3f9;border-radius:9px;padding:3px;gap:2px}
 .tabs button{border:0;background:transparent;font:inherit;color:var(--muted);padding:5px 12px;
   border-radius:7px;cursor:pointer}
-.tabs button.on{background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 3px #1c203018}
+.tabs button.on{background:var(--panel);color:var(--accent);font-weight:600;box-shadow:0 1px 3px #1c203018}
 
 main{flex:1;display:flex;min-height:0}
 #side{width:280px;flex:0 0 280px;background:var(--panel);border-right:1px solid var(--line);
   display:flex;flex-direction:column;min-height:0;position:relative}
 #side.pdfon{width:390px;flex:0 0 390px}
-#pdfpane{position:absolute;inset:0;background:#fff;display:none;flex-direction:column;z-index:6}
+#pdfpane{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;z-index:6}
 #pdfhead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
-#pdfscroll{overflow:auto;padding:6px;flex:1;background:#f2f5fa}
-#pdfscroll canvas{display:block;margin:0 auto 8px;box-shadow:0 1px 5px rgba(0,0,0,.18);background:#fff}
+#pdfscroll{overflow:auto;padding:6px;flex:1;background:var(--bg)}
+#pdfscroll canvas{display:block;margin:0 auto 8px;box-shadow:0 1px 5px rgba(0,0,0,.18);background:var(--panel)}
 .sidehead{padding:12px 16px 6px;display:flex;align-items:baseline;gap:8px}
 .sidehead h2{margin:0;font-size:11px;letter-spacing:1px;color:var(--muted);font-weight:600}
 .sidehead .n{font-size:11px;color:#a3a9bd}
@@ -65,7 +66,7 @@ main{flex:1;display:flex;min-height:0}
 #crumb{position:absolute;left:16px;top:12px;z-index:5;font-size:12px;color:var(--muted)}
 #crumb b{color:var(--text)}
 #zoomctl{position:absolute;right:14px;top:10px;z-index:5;display:flex;gap:4px}
-#zoomctl button{width:28px;height:28px;border:1px solid var(--line);background:#fff;border-radius:7px;
+#zoomctl button{width:28px;height:28px;border:1px solid var(--line);background:var(--panel);border-radius:7px;
   cursor:pointer;color:#4a5170;font-size:13px}
 #zoomctl button:hover{border-color:var(--accent);color:var(--accent)}
 #graph{width:100%;height:100%;display:block;cursor:grab}
@@ -77,7 +78,7 @@ main{flex:1;display:flex;min-height:0}
 .edge.cit{stroke:#f0a640;stroke-opacity:.75}
 .edge.hl{stroke:var(--accent);stroke-opacity:.95}
 .node.fade,.edge.fade{opacity:.3}
-#legend{position:absolute;left:16px;bottom:14px;background:#ffffffd9;backdrop-filter:blur(6px);
+#legend{position:absolute;left:16px;bottom:14px;background:var(--panel);backdrop-filter:blur(6px);
   border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:12px;flex-wrap:wrap;z-index:5}
 #legend .lg{display:flex;align-items:center;gap:5px;font-size:11px;color:#5c6480}
 #legend .lg i{width:10px;height:3px;border-radius:2px;display:inline-block}
@@ -85,7 +86,7 @@ main{flex:1;display:flex;min-height:0}
 #tip{position:fixed;pointer-events:none;background:#1c2030;color:#fff;font-size:11.5px;
   padding:6px 9px;border-radius:7px;max-width:400px;z-index:99;display:none;box-shadow:0 8px 24px #0003}
 #listview{position:absolute;inset:0;overflow:auto;padding:48px 18px 18px;display:none}
-#listview table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);
+#listview table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);
   border-radius:10px;overflow:hidden;table-layout:fixed}
 #listview th{text-align:left;font-size:11px;color:var(--muted);font-weight:600;padding:8px 10px;
   background:#fafbfe;border-bottom:1px solid var(--line);position:sticky;top:0}
@@ -131,21 +132,21 @@ main{flex:1;display:flex;min-height:0}
 
 /* ---- 登录页 ---- */
 #login{position:fixed;inset:0;z-index:200;background:#f5f5f5;display:flex;align-items:center;justify-content:center}
-.logincard{width:380px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px 28px 20px;box-shadow:0 20px 60px #1c20301f;text-align:center}
+.logincard{width:380px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 28px 20px;box-shadow:0 20px 60px #1c20301f;text-align:center}
 .logincard img{width:96px;height:96px;border-radius:20px;object-fit:cover}
 .logincard h1{margin:10px 0 2px;font-size:22px}
 .logincard p.sub{margin:0 0 16px;color:var(--muted);font-size:12px}
-.loginbtn{display:block;width:100%;margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;font:inherit;cursor:pointer;text-align:center}
+.loginbtn{display:block;width:100%;margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font:inherit;cursor:pointer;text-align:center}
 .loginbtn:hover{border-color:var(--accent);color:var(--accent)}
 .loginbtn.orcid{background:#a6ce39;border-color:#a6ce39;color:#fff;font-weight:600}
 .loginbtn.github{background:#24292f;color:#fff;border-color:#24292f;font-weight:600}
 .loginhint{margin-top:12px;font-size:11px;color:#9aa1b5}
 .loginform input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit}
 .loginform .row{display:flex;gap:8px;margin-top:8px}
-.loginform .row button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
+.loginform .row button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font:inherit}
 /* ---- 领域地图 ---- */
 #fieldview{position:fixed;inset:0;z-index:150;background:var(--bg);display:none;flex-direction:column}
-#fvhead{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line)}
+#fvhead{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line)}
 #fvhead h2{margin:0;font-size:15px}
 #fvhead span.tip{font-size:12px;color:var(--muted)}
 #fmapsvg{flex:1;width:100%;height:100%;display:block}
@@ -156,24 +157,24 @@ main{flex:1;display:flex;min-height:0}
 .fball text{font-family:"Times New Roman","SimSun","宋体",serif;pointer-events:none}
 .xball{cursor:pointer}
 
-.fmbtn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:var(--muted)}
+.fmbtn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:var(--muted)}
 .fmbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
 #fjsearch{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;height:26px;width:180px}
 
 /* ---- 文库 ---- */
 #libview{position:fixed;inset:0;z-index:160;background:var(--bg);display:none;flex-direction:column}
-#lvhead{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line)}
+#lvhead{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line)}
 #lvhead h2{margin:0;font-size:15px}
 #lvhead .tip{font-size:12px;color:var(--muted)}
 #lvbody{flex:1;display:flex;min-height:0}
-#lvside{width:240px;border-right:1px solid var(--line);background:#fff;padding:12px;overflow:auto}
+#lvside{width:240px;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto}
 #lvside .libbtn{width:100%}
 #lvmain{flex:1;padding:16px 22px;overflow:auto}
 .lvitem{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px;margin-top:4px}
 .lvitem:hover{background:#eef1ff}
 .lvitem.on{background:#e3e8ff;font-weight:600}
 .lvitem .ct{color:var(--muted);font-size:11.5px}
-.libbtn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.libbtn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}
 .libbtn:hover{border-color:var(--accent);color:var(--accent)}
 #lvcontent .lvrow{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 #lvname{font-size:17px}
@@ -181,17 +182,17 @@ main{flex:1;display:flex;min-height:0}
 .lvw{display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid var(--line);padding:8px 2px}
 .lvw .t{font-size:13px;flex:1}
 .lvw .m{font-size:11.5px;color:var(--muted);margin-top:2px}
-.lvw .lvdelw{border:1px solid var(--line);background:#fff;border-radius:6px;font-size:11.5px;padding:3px 8px;cursor:pointer;color:var(--muted)}
+.lvw .lvdelw{border:1px solid var(--line);background:var(--panel);border-radius:6px;font-size:11.5px;padding:3px 8px;cursor:pointer;color:var(--muted)}
 #lvmap{display:block;width:100%;height:420px;margin-bottom:8px}
 #lvmap .lvb{cursor:pointer}
 #lvmap .lvb text{pointer-events:none;font-family:"Times New Roman","SimHei","黑体",sans-serif}
 /* ---- 弹窗 / toast ---- */
 #dlg{position:fixed;inset:0;z-index:500;background:#00000066;display:none;align-items:center;justify-content:center}
-#dlgbox{width:360px;background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 20px 60px #1c203055}
+#dlgbox{width:360px;background:var(--panel);border-radius:14px;padding:18px 20px;box-shadow:0 20px 60px #1c203055}
 #dlgtitle{font-size:14px;font-weight:600;margin-bottom:10px}
 #dlgbox input,#dlgbox select{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;box-sizing:border-box}
 #dlgbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
-#dlgbtns button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
+#dlgbtns button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
 #dlgbtns button:last-child{background:var(--accent);color:#fff;border-color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:600;background:#1c2030;color:#fff;font-size:12.5px;
   padding:8px 16px;border-radius:10px;display:none;max-width:70vw}
@@ -210,11 +211,11 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 #fvhead .tip{font-size:12.5px}
 
 /* ---- 开场动画 ---- */
-#intro{position:fixed;inset:0;z-index:400;background:#fff;display:flex;align-items:center;justify-content:center;
+#intro{position:fixed;inset:0;z-index:400;background:var(--panel);display:flex;align-items:center;justify-content:center;
   transition:opacity .4s ease}
 #intro.fade{opacity:0;pointer-events:none}
 #intro.shrink{background:transparent;transition:background .6s ease}
-#intro video{height:100%;max-height:100vh;max-width:100%;object-fit:contain;background:#fff}
+#intro video{height:100%;max-height:100vh;max-width:100%;object-fit:contain;background:var(--panel)}
 
 /* 网易云音乐风：深色顶栏 #242424 + 网易红 #C20C0C + 浅灰底 #f5f5f5 */
 #topbar{background:#242424;border-bottom:0;color:#e8e8e8}
@@ -222,7 +223,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 .brand small{color:#9a9a9a}
 #q{background:rgba(255,255,255,.1);border-color:transparent;color:#eee;border-radius:99px}
 #q::placeholder{color:#8b8b8b}
-#q:focus{background:#fff;color:#222;border-color:#fff;box-shadow:none}
+#q:focus{background:var(--panel);color:#222;border-color:#fff;box-shadow:none}
 #topbar .tabs{background:rgba(255,255,255,.12)}
 #topbar .tabs button{color:#c9c9c9}
 #topbar .tabs button.on{background:#C20C0C;color:#fff;box-shadow:none}
@@ -252,6 +253,23 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 #oaDesc{font-size:12px;color:var(--muted);line-height:1.75}
 #oaMsg{color:#C20C0C;font-size:12px;margin-top:6px;min-height:16px}
 #oaLink{font-size:12px;margin-top:8px;line-height:1.7}
+
+/* ===== 黑色主题（data-theme=dark） ===== */
+html[data-theme="dark"]{ --bg:#111418; --panel:#1a1f29; --line:#2a3242; --text:#e6e9f2; --muted:#8f98a9; --accent:#5aa0ff; --accent2:#e05252; --soft:#202c3e; --hover:#232c3a; }
+html[data-theme="dark"] body{background:var(--bg)}
+html[data-theme="dark"] #topbar{background:#0d1015}
+html[data-theme="dark"] #q:focus{background:#1e2531;color:#e6e9f2;border-color:#3a465c}
+html[data-theme="dark"] #detail .abs{color:#c9d0dd}
+html[data-theme="dark"] #detail .abs,html[data-theme="dark"] .notice{color:#c9d0dd}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#1e2531;color:#e6e9f2}
+html[data-theme="dark"] #pdfscroll{background:#0d1015}
+html[data-theme="dark"] #intro,html[data-theme="dark"] #intro video{background:#0d1015}
+html[data-theme="dark"] #legend{background:#1a1f29e6}
+html[data-theme="dark"] .fball circle{stroke:var(--panel)}
+html[data-theme="dark"] .node text{stroke:#0f1319;stroke-width:1.2px}
+html[data-theme="dark"] .edge{stroke:#4a586e}
+html[data-theme="dark"] .edge.cit{stroke:#c98a2e}
+html[data-theme="dark"] .lvitem.on{background:var(--soft)}
 </style>
 </head>
 <body>
@@ -268,15 +286,17 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <button data-v="graph" class="on">图谱</button>
       <button data-v="list">列表</button>
     </nav>
+    <button class="themebtn" style="border:1px solid #ffffff33;background:transparent;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer;color:#d8d8d8">配色·白</button>
+    <button class="schemebtn" style="border:1px solid #ffffff33;background:transparent;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer;color:#d8d8d8">色系</button>
     <button id="tofields" style="border:1px solid #ffffff33;background:transparent;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer;color:#d8d8d8">领域地图</button>
     <button id="btnlib" style="border:1px solid #ffffff33;background:transparent;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer;color:#d8d8d8">我的文库</button>
   </header>
   <main>
     <aside id="side">
       <div class="sidehead"><h2>领域</h2><span class="n" id="nfield"></span></div>
-      <select id="fsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
+      <select id="fsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:var(--panel)"></select>
       <div class="sidehead"><h2>专题</h2><span class="n" id="ntopic"></span></div>
-      <select id="tpsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
+      <select id="tpsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:var(--panel)"></select>
       <div class="sidehead"><h2>热门论文 TOP 30</h2><span class="n" id="nhot"></span></div>
       <div class="sidelist" id="hotlist" style="flex:1.2"></div>
       <div class="sidehead"><h2>作者 TOP 20</h2><span class="n" id="nau"></span></div>
@@ -295,7 +315,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
         <div class="lg"><i style="background:#c9cde0"></i>文本相似</div>
         <div class="lg"><i style="background:#f0a640"></i>引用关系</div>
         <div class="lg" style="color:#a3a9bd">节点大小＝被引次数 · 颜色＝热力（时间×被引）</div>
-        <div class="lg"><span style="color:#a3a9bd">热力 0</span><i style="width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#BBD6F5,#1F6FD0,#C81E1E)"></i><span style="color:#a3a9bd">1</span></div>
+        <div class="lg"><span style="color:#a3a9bd">热力 0</span><i id="lggrad" style="width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#BBD6F5,#1F6FD0,#C81E1E)"></i><span style="color:#a3a9bd">1</span></div>
       </div>
       <div id="hint">点击节点看详情 · 右侧列表可把论文加进图谱 · 滚轮缩放 · 拖拽移动</div>
       <div id="tip"></div>
@@ -397,6 +417,8 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <button id="fvkey" class="fmbtn" title="OpenAlex API Key">Key</button>
       <button id="fvaicfg" class="fmbtn" title="AI 翻译 API（OpenAI 兼容）">AI</button>
       <button id="fvupd" class="fmbtn" title="检查更新">更新</button>
+      <button class="fmbtn themebtn">配色·白</button>
+      <button class="fmbtn schemebtn">色系</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
       <button id="btnlogout" class="fmbtn">退出</button>
     </span>
@@ -412,6 +434,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 <script>
 "use strict";
 const WORKS = KB.works, META = KB.meta;
+function TV(n, fb){ try{ const v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return v || fb; }catch(e){ return fb; } }
 const _F_SNAP = JSON.parse(JSON.stringify(window.YM_FIELDS || {}));
 const _subZhMap = (() => { const m = new Map(); try{ for(const f of ((_F_SNAP.list) || [])) for(const s0 of (f.subs || [])) if(s0.name && s0.zh) m.set(String(s0.name).toLowerCase(), s0.zh); }catch(e){} return m; })();
 let _oaSubIdCache = new Map();
@@ -530,9 +553,62 @@ function addToGraph(id){
   return true;
 }
 
+/* ===== 可自选：小球 / 热力图 色系 ===== */
+const SCHEMES = [
+  { id: 'blue',   name: '科研蓝',   cross: '#C81E1E',
+    pal: ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'],
+    heat: [[187,214,245],[31,111,208],[200,30,30]] },
+  { id: 'teal',   name: '松石绿',   cross: '#E0703A',
+    pal: ['#3FB6A8','#57CBBB','#7BD8CB','#2A9E90','#A4E5DC','#1F8276','#66D2C2','#4CC0B0','#8EDFD4','#38B0A1','#B7ECE4','#178A7E'],
+    heat: [[200,240,233],[35,150,134],[224,86,60]] },
+  { id: 'warm',   name: '暖阳橙',   cross: '#B03030',
+    pal: ['#F0A148','#F5B86A','#F8CB8D','#E08A2E','#FBE0B8','#C9741B','#F2AE5A','#F7C078','#FAD3A0','#E9993C','#FCE8CD','#D98222'],
+    heat: [[253,229,199],[226,134,26],[176,30,30]] },
+  { id: 'violet', name: '鸢尾紫',   cross: '#D04A8A',
+    pal: ['#8A7BE8','#A493F0','#BCAEF7','#7261D8','#D3C9FB','#5C4BC0','#9488EC','#B0A4F2','#C6BAF8','#7B6CE0','#E0D8FC','#6654CE'],
+    heat: [[216,206,251],[102,74,190],[210,60,110]] },
+  { id: 'slate',  name: '石墨灰',   cross: '#E0663C',
+    pal: ['#9AA6B8','#AEB9C9','#C3CCD9','#8794A8','#D4DAE5','#748196','#98A4B6','#B8C2D0','#CBD3DF','#8D9AB0','#DCE1EA','#6C7A8F'],
+    heat: [[198,208,222],[90,108,133],[230,90,60]] }
+];
+let _scheme = (function(){ try{ return localStorage.getItem('ym_scheme') || (document.documentElement.getAttribute('data-theme') === 'dark' ? 'slate' : 'blue'); }catch(e){ return 'blue'; } })();
+function curScheme(){ return SCHEMES.find(x => x.id === _scheme) || SCHEMES[0]; }
+function _schemeLegend(){
+  const el = document.getElementById('lggrad');
+  if(el){ const h = curScheme().heat; el.style.background = 'linear-gradient(90deg, rgb(' + h[0].join(',') + '), rgb(' + h[1].join(',') + '), rgb(' + h[2].join(',') + '))'; }
+}
+function setScheme(id){
+  if(!SCHEMES.some(x => x.id === id)) id = 'blue';
+  _scheme = id;
+  try{ localStorage.setItem('ym_scheme', id); }catch(e){}
+  _schemeLegend();
+  try{ if(document.getElementById('fieldview').style.display !== 'none') drawFieldMap(); }catch(e){}
+  try{ if(document.getElementById('app').style.display !== 'none') rebuildGraph(); }catch(e){}
+  try{ if(document.getElementById('libview') && document.getElementById('libview').style.display === 'flex'){ renderLibMain(); } }catch(e){}
+}
+function schemeDlg(){
+  let d = document.getElementById('schemepop');
+  if(d){ d.remove(); return; }
+  d = document.createElement('div'); d.id = 'schemepop';
+  d.style.cssText = 'position:fixed;right:18px;top:58px;z-index:130;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 12px 30px #0007;display:flex;flex-direction:column;gap:6px;min-width:240px';
+  d.innerHTML = '<div style="font-size:11.5px;color:var(--muted);padding:0 2px 2px">小球 / 热力图 色系</div>' + SCHEMES.map(sc => {
+    const on = sc.id === _scheme;
+    return '<div class="schitem" data-s="' + sc.id + '" style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 6px;border-radius:8px;' + (on ? 'outline:2px solid var(--accent)' : '') + '">'
+      + '<span style="display:flex;gap:3px">' + sc.pal.slice(0, 4).map(c => '<span style="width:13px;height:13px;border-radius:50%;background:' + c + ';display:inline-block"></span>').join('') + '</span>'
+      + '<span style="font-size:12.5px">' + sc.name + '</span>'
+      + '<span style="display:flex;gap:2px;margin-left:auto">' + sc.heat.map(c3 => '<span style="width:12px;height:10px;border-radius:2px;background:rgb(' + c3.join(',') + ')"></span>').join('') + '</span>'
+      + '</div>';
+  }).join('');
+  document.body.appendChild(d);
+  d.querySelectorAll('.schitem').forEach(el => el.onclick = () => { setScheme(el.dataset.s); d.remove(); try{ toast('色系：' + curScheme().name); }catch(_){} });
+  setTimeout(() => {
+    const h = ev => { if(!d.isConnected){ document.removeEventListener('click', h); return; } if(!d.contains(ev.target)){ d.remove(); document.removeEventListener('click', h); } };
+    document.addEventListener('click', h);
+  }, 0);
+}
 function heatColor(tv){
   tv = Math.max(0, Math.min(1, tv));
-  const c1 = [187,214,245], c2 = [31,111,208], c3 = [200,30,30];
+  const hh = curScheme().heat; const c1 = hh[0], c2 = hh[1], c3 = hh[2];
   const lerp = (a,b,k) => a.map((v,i) => Math.round(v + (b[i]-v)*k));
   const c = tv < 0.5 ? lerp(c1,c2,tv/0.5) : lerp(c2,c3,(tv-0.5)/0.5);
   return 'rgb(' + c.join(',') + ')';
@@ -588,19 +664,19 @@ function rebuildGraph(){
     const c = document.createElementNS(NS,'circle');
     let hsh = 0; const sid = String(n.id || '');
     for(let hi=0; hi<sid.length; hi++) hsh = (hsh*31 + sid.charCodeAt(hi)) >>> 0;
-    const NODE_COLS = ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'];
+    const NODE_COLS = curScheme().pal;
     c.setAttribute('r', n.r); c.setAttribute('fill', heatColor(n.heat));
     c.setAttribute('stroke','none');
     g.appendChild(c);
     const t = document.createElementNS(NS,'text');
     t.textContent = (n.w.t||'').slice(0, 34) + ((n.w.t||'').length>34?'…':'');
-    t.setAttribute('font-size', 11.5); t.setAttribute('fill', '#1c2030'); t.setAttribute('font-weight', '600');
+    t.setAttribute('font-size', 11.5); t.setAttribute('fill', TV('--text','#1c2030')); t.setAttribute('font-weight', '600');
     t.setAttribute('text-anchor','middle'); t.setAttribute('dy', -n.r - 4);
     t.setAttribute('opacity', .88);
     g.appendChild(t);
     const th = document.createElementNS(NS,'text');
     th.textContent = '热 ' + n.heat.toFixed(2);
-    th.setAttribute('font-size', 9.5); th.setAttribute('fill', '#6b7280'); th.setAttribute('text-anchor','middle');
+    th.setAttribute('font-size', 9.5); th.setAttribute('fill', TV('--muted','#6b7280')); th.setAttribute('text-anchor','middle');
     th.setAttribute('dy', n.r + 11);
     g.appendChild(th);
     g.dataset.id = n.id;
@@ -939,7 +1015,7 @@ function aiDlg(){
   const c = aiCfg();
   d = document.createElement('div'); d.id = 'aidlg';
   d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:125';
-  d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px 22px;width:460px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+  d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:20px 22px;width:460px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
     + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">AI 翻译 API（OpenAI 兼容）</div>'
     + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">已默认绑定免费接口 Pollinations（免 Key，开箱即用）。也可换任何 OpenAI 兼容接口：下面几个免费预设，或填自己的 Base URL / 模型 / Key（Key 可留空）。</div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
@@ -948,10 +1024,10 @@ function aiDlg(){
     + '<button class="fmbtn aipre" data-b="https://open.bigmodel.cn/api/paas/v4" data-m="glm-4-flash">智谱GLM-4-Flash</button>'
     + '<button class="fmbtn aipre" data-b="https://openrouter.ai/api/v1" data-m="meta-llama/llama-3.1-8b-instruct:free">OpenRouter免费</button>'
     + '</div>'
-    + '<input id="aiBase" placeholder="Base URL  https://api.deepseek.com" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
-    + '<input id="aiModel" placeholder="模型名  deepseek-chat" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
-    + '<input id="aiKey" placeholder="API Key（免 Key 接口可留空）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
-    + '<input id="aiVision" placeholder="视觉模型（可选，扫描件 OCR 用，如 glm-4v-flash / Qwen2.5-VL）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiBase" placeholder="Base URL  https://api.deepseek.com" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiModel" placeholder="模型名  deepseek-chat" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiKey" placeholder="API Key（免 Key 接口可留空）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiVision" placeholder="视觉模型（可选，扫描件 OCR 用，如 glm-4v-flash / Qwen2.5-VL）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<div id="aiMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px"></div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end">'
     + '<button id="aiClr" class="fmbtn">清空</button>'
@@ -1652,7 +1728,7 @@ function drawFieldMap(){
       }
     }
   }
-  const PAL = ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'];
+  const PAL = curScheme().pal;
   const defs = ns('defs');
   PAL.forEach((col, i) => {
     const rg = ns('radialGradient');
@@ -1675,14 +1751,14 @@ function drawFieldMap(){
     t1.textContent = it.nm;
     t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 16); t1.setAttribute('text-anchor', 'middle');
     t1.setAttribute('font-size', it.fs); t1.setAttribute('font-weight', '600');
-    t1.setAttribute('fill', '#1c2030');
-    t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', '#ffffff'); t1.setAttribute('stroke-width', '4');
+    t1.setAttribute('fill', TV('--text','#1c2030'));
+    t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', TV('--panel','#ffffff')); t1.setAttribute('stroke-width', '4');
     t1.setAttribute('stroke-linejoin', 'round');
     gg.appendChild(t1);
     const t2 = ns('text'); t2.textContent = it.n >= 1000 ? (it.n/1000).toFixed(1) + 'k' : String(it.n);
     t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 31); t2.setAttribute('text-anchor', 'middle');
-    t2.setAttribute('font-size', 11.5); t2.setAttribute('fill', '#5f6884');
-    t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#ffffff'); t2.setAttribute('stroke-width', '3');
+    t2.setAttribute('font-size', 11.5); t2.setAttribute('fill', TV('--muted','#5f6884'));
+    t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', TV('--panel','#ffffff')); t2.setAttribute('stroke-width', '3');
     gg.appendChild(t2);
     ballDraggable(svgMap, gg, () => {
       if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); _oaMaybeCounts(); }
@@ -1712,11 +1788,11 @@ function drawFieldMap(){
       }
       const gg = ns('g'); gg.setAttribute('class', 'xball');
       const cc = ns('circle'); cc.setAttribute('cx', bx); cc.setAttribute('cy', by); cc.setAttribute('r', r);
-      cc.setAttribute('fill', '#C81E1E'); cc.setAttribute('fill-opacity', .78); gg.appendChild(cc);
+      cc.setAttribute('fill', curScheme().cross); cc.setAttribute('fill-opacity', .78); gg.appendChild(cc);
       const tt = ns('text'); tt.textContent = lbl;
       tt.setAttribute('x', bx); tt.setAttribute('y', by + r + 14); tt.setAttribute('text-anchor', 'middle');
-      tt.setAttribute('font-size', 11.5); tt.setAttribute('fill', '#2a3352'); tt.setAttribute('font-weight', '600');
-      tt.setAttribute('paint-order', 'stroke'); tt.setAttribute('stroke', '#ffffff'); tt.setAttribute('stroke-width', '4');
+      tt.setAttribute('font-size', 11.5); tt.setAttribute('fill', TV('--text','#2a3352')); tt.setAttribute('font-weight', '600');
+      tt.setAttribute('paint-order', 'stroke'); tt.setAttribute('stroke', TV('--panel','#ffffff')); tt.setAttribute('stroke-width', '4');
       gg.appendChild(tt);
       ballDraggable(svgMap, gg, () => enterFieldPair(c.a, c.b));
       xballs.push({el: gg, A, B, bx: bx, by: by});
@@ -1959,12 +2035,12 @@ function oaKeyDlg(){
   if(d) d.remove();
   d = document.createElement('div'); d.id = 'keydlg';
   d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:120';
-  d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px 22px;width:440px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+  d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:20px 22px;width:440px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
     + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">OpenAlex API Key</div>'
     + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">联网模式走 OpenAlex 官方接口（全库 3 亿篇）。免费 key 每天 $1 额度，个人用足够。已有 key 直接粘贴；没有就填邮箱领一个，收到邮件点确认链接后生效。</div>'
-    + '<input id="keyIn" placeholder="粘贴 API Key" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="keyIn" placeholder="粘贴 API Key" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<div style="display:flex;gap:8px;margin-bottom:8px">'
-    + '<input id="keyMail" placeholder="你的邮箱（一键领 key 用）" style="flex:1;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;font-size:13px"/>'
+    + '<input id="keyMail" placeholder="你的邮箱（一键领 key 用）" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px"/>'
     + '<button id="keyAsk" class="fmbtn">邮箱领一个</button></div>'
     + '<div id="keyMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px;line-height:1.6"></div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end">'
@@ -2026,6 +2102,19 @@ async function checkUpdate(silent){
   }catch(e){ if(!silent) toast('检查更新失败：' + ((e && e.message) || e)); }
 }
 document.getElementById('fvupd').onclick = () => checkUpdate(false);
+function curTheme(){ try{ return localStorage.getItem('ym_theme') === 'dark' ? 'dark' : 'light'; }catch(e){ return 'light'; } }
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  try{ localStorage.setItem('ym_theme', t); if(!localStorage.getItem('ym_scheme')) _scheme = (t === 'dark' ? 'slate' : 'blue'); }catch(e){}
+  document.querySelectorAll('.themebtn').forEach(b => { b.textContent = (t === 'dark' ? '配色·黑' : '配色·白'); });
+  try{ if(document.getElementById('fieldview').style.display !== 'none') drawFieldMap(); }catch(e){}
+  try{ if(document.getElementById('app').style.display !== 'none') rebuildGraph(); }catch(e){}
+}
+function toggleTheme(){ applyTheme(curTheme() === 'dark' ? 'light' : 'dark'); }
+document.querySelectorAll('.themebtn').forEach(b => b.onclick = toggleTheme);
+document.querySelectorAll('.schemebtn').forEach(b => b.onclick = () => schemeDlg());
+applyTheme(curTheme());
+try{ _schemeLegend(); }catch(e){}
 setTimeout(() => { checkUpdate(true); }, 6000);
 fvSyncOnlineBtn();
 oaCacheLoad().catch(() => {});
@@ -2369,7 +2458,7 @@ function drawLibMap(L){
   const NSX = 'http://www.w3.org/2000/svg';
   const ns = x => document.createElementNS(NSX, x);
   if(!L.works.length) return;
-  const PAL = ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'];
+  const PAL = curScheme().pal;
   const ws = L.works.slice(0, 80);
   const maxC = Math.max.apply(null, ws.map(w=>w.c||0));
   const lhf = heatCalc(ws);
@@ -2421,13 +2510,13 @@ function drawLibMap(L){
     gg.appendChild(c);
     const t1 = ns('text'); t1.textContent = it.label;
     t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 15); t1.setAttribute('text-anchor', 'middle');
-    t1.setAttribute('font-size', 12.5); t1.setAttribute('font-weight', '600'); t1.setAttribute('fill', '#1c2030');
-    t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', '#fff'); t1.setAttribute('stroke-width', '4');
+    t1.setAttribute('font-size', 12.5); t1.setAttribute('font-weight', '600'); t1.setAttribute('fill', TV('--text','#1c2030'));
+    t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', TV('--panel','#fff')); t1.setAttribute('stroke-width', '4');
     gg.appendChild(t1);
     const t2 = ns('text'); t2.textContent = (it.w.y || '—') + (it.w.c ? ' · 被引 ' + fmtC(it.w.c) : '') + ' · 热 ' + it.ht.toFixed(2);
     t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 30); t2.setAttribute('text-anchor', 'middle');
-    t2.setAttribute('font-size', 10.5); t2.setAttribute('fill', '#5f6884');
-    t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#fff'); t2.setAttribute('stroke-width', '3');
+    t2.setAttribute('font-size', 10.5); t2.setAttribute('fill', TV('--muted','#5f6884'));
+    t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', TV('--panel','#fff')); t2.setAttribute('stroke-width', '3');
     gg.appendChild(t2);
     ballDraggable(svg, gg, () => openLibGraph(L.id, it.w.i));
     svg.appendChild(gg);
