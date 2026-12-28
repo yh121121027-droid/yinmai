@@ -40,7 +40,10 @@ function ensureServer(){
         else p.resolve(u.searchParams.get('code'));
       }
     });
-    srv.on('error', reject);
+    srv.on('error', (e) => {
+      if (e && e.code === 'EADDRINUSE') reject(new Error('回调端口 ' + OAUTH_PORT + ' 被占用（可能另一个引脉窗口还开着），把它关掉再试'));
+      else reject(e);
+    });
     srv.listen(OAUTH_PORT, '127.0.0.1', () => { _srv = srv; resolve(srv); });
   });
 }

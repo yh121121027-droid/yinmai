@@ -7,6 +7,13 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
+const _gotLock = app.requestSingleInstanceLock();
+if (!_gotLock) app.quit();
+app.on('second-instance', () => {
+  const w = BrowserWindow.getAllWindows()[0];
+  if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+});
+
 app.commandLine.appendSwitch('enable-precise-memory-info');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
