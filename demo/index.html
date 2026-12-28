@@ -291,6 +291,19 @@ html[data-theme="dark"] .lvitem.on{background:var(--soft)}
 #topbar .tabs button.on{background:var(--panel)!important;color:var(--text)!important;box-shadow:0 1px 2px rgba(0,0,0,.08)!important}
 html[data-theme="dark"] #topbar .tabs button.on{background:#2a2a2a!important}
 /* 实心按钮：底和字永远反色（白框黑字 / 黑框白字） */
+/* 深色下残留的浅色块：统计卡、徽章、列表行、文库项、登录底 */
+.stat{background:var(--soft)!important;border:1px solid var(--line)}
+.stat b{color:var(--text)!important;font-family:var(--mono);font-size:16px}
+.stat span{color:var(--muted)!important;font-family:var(--mono);font-size:10px}
+.badge{background:var(--soft)!important;color:var(--muted)!important;border:1px solid var(--line)}
+.badge.b-y{background:var(--soft)!important;color:var(--text)!important;border:1px solid var(--line)}
+#listview td{border-bottom:1px solid var(--line)!important}
+#listview tr:hover td{background:var(--soft)!important}
+.lvitem:hover{background:var(--soft)!important}
+.lvitem.on{background:var(--soft)!important}
+#login{background:var(--bg)!important}
+#detail .lu,#detail .au{color:var(--muted)!important}
+
 #dlgbtns button:last-child{background:var(--accent)!important;color:var(--afg)!important;border-color:var(--accent)!important}
 .fmbtn.on,.libbtn.on{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--afg)!important}
 
