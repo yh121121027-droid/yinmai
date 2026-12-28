@@ -232,6 +232,14 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 .lgform{flex:1;padding:40px 34px}
 .lgform h2{font-size:18px;margin:0 0 2px;color:#222}
 .lgform .sub{margin:0 0 20px;color:var(--muted);font-size:12px}
+
+/* 去白圈：球纯平涂；悬停放大 5% 预选效果 */
+.fball circle{stroke:none;stroke-width:0;filter:none;transition:transform .12s ease}
+.fball:hover circle{stroke:none;stroke-width:0;filter:none;transform:scale(1.05);transform-origin:center;transform-box:fill-box}
+.xball circle{filter:none;transition:transform .12s ease}
+.xball:hover circle{stroke:none;transform:scale(1.05);transform-origin:center;transform-box:fill-box}
+.node circle{stroke:none;transition:transform .12s ease}
+.node:hover circle{transform:scale(1.05);transform-origin:center;transform-box:fill-box}
 </style>
 </head>
 <body>
@@ -503,7 +511,7 @@ function rebuildGraph(){
     for(let hi=0; hi<sid.length; hi++) hsh = (hsh*31 + sid.charCodeAt(hi)) >>> 0;
     const NODE_COLS = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
     c.setAttribute('r', n.r); c.setAttribute('fill', NODE_COLS[hsh % NODE_COLS.length]);
-    c.setAttribute('stroke','#fff'); c.setAttribute('stroke-width',2);
+    c.setAttribute('stroke','none');
     g.appendChild(c);
     const t = document.createElementNS(NS,'text');
     t.textContent = (n.w.t||'').slice(0, 34) + ((n.w.t||'').length>34?'…':'');

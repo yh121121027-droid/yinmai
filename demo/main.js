@@ -12,12 +12,14 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 620,
     title: '引脉 · 文献关系图谱 Demo',
-    backgroundColor: '#f6f7fb',
+    backgroundColor: '#ffffff',
+    show: false,
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
 
+  win.once('ready-to-show', () => { win.show(); });
   win.loadFile(path.join(__dirname, 'index.html'));
 
   // 禁止页面被导航到外部（外链一律走系统浏览器）
