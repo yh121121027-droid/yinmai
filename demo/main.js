@@ -303,6 +303,40 @@ function _fetchT(url, opt, ms) {
   return net.fetch(url, Object.assign({}, opt || {}, { signal: ac.signal })).finally(() => clearTimeout(t));
 }
 
+// 版本比较 a > b ?
+function _cmpVer(a, b) {
+  const pa = String(a || '').split(/[.-]/).map(x => parseInt(x, 10) || 0);
+  const pb = String(b || '').split(/[.-]/).map(x => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+// 检查更新（GitHub Releases，公开仓库）
+ipcMain.handle('app:update', async () => {
+  const cur = app.getVersion();
+  const RELPAGE = 'https://github.com/yh121121027-droid/yinmai/releases';
+  const viaWeb = async () => {
+    const r2 = await _fetchT(RELPAGE + '/latest', { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000);
+    const u = String(r2.url || '');
+    const m = u.match(/\/releases\/tag\/v?([0-9][0-9A-Za-z.\-]*)/);
+    if (!m) return { ok: true, newer: false, current: cur, latest: cur, url: RELPAGE, notes: '' };
+    const latest = m[1];
+    return { ok: true, newer: _cmpVer(latest, cur) > 0, current: cur, latest: latest, url: u, notes: '' };
+  };
+  try {
+    const r = await _fetchT('https://api.github.com/repos/yh121121027-droid/yinmai/releases/latest', { headers: { 'User-Agent': 'yinmai', 'Accept': 'application/vnd.github+json' } }, 15000);
+    if (r.ok) {
+      const j = await r.json();
+      const latest = String(j.tag_name || '').replace(/^v/i, '');
+      return { ok: true, newer: _cmpVer(latest, cur) > 0, current: cur, latest: latest || cur, url: j.html_url || RELPAGE + '/latest', notes: String(j.name || '') };
+    }
+    return await viaWeb();   // 403/404 等 → 走网页 redirect 兜底
+  } catch (e) {
+    try { return await viaWeb(); } catch (e2) { return { ok: false, error: (e && e.name === 'AbortError') ? '超时' : String((e && e.message) || e) }; }
+  }
+});
 app.whenReady().then(() => {
   try {
     // 权限一律拒绝（不需要摄像头/麦克风/通知/剪贴板写入等）

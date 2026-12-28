@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>引脉 · 文献关系图谱 —— 免费开源的论文阅读与翻译桌面软件</title>
+<meta name="description" content="引脉：把 3 亿篇论文连成一张图。领域球图、相似/引用/被引关系、个人文库、免费全文翻译成中文 PDF。开源免费，Windows 桌面端。"/>
+<style>
+  :root{ --bg:#f6f9fd; --panel:#ffffff; --line:#dbe4f0; --text:#1a1d26; --muted:#6b7280; --accent:#1F6FD0; --accent2:#C81E1E; --soft:#e8f0fb; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:"Times New Roman","SimSun","宋体",serif; background:var(--bg); color:var(--text); line-height:1.7; }
+  header{ background:linear-gradient(180deg,#eaf2fc,#f6f9fd); border-bottom:1px solid var(--line); }
+  .wrap{ max-width:1080px; margin:0 auto; padding:0 22px; }
+  .top{ display:flex; align-items:center; gap:12px; padding:16px 0; }
+  .top img{ width:38px; height:38px; border-radius:10px; }
+  .top b{ font-size:19px; letter-spacing:1px; }
+  .top span{ color:var(--muted); font-size:13px; margin-left:auto; }
+  .hero{ padding:46px 0 54px; }
+  .hero h1{ font-family:"SimSun","宋体",serif; font-size:38px; line-height:1.35; margin:0 0 14px; }
+  .hero h1 em{ color:var(--accent); font-style:normal; }
+  .hero p{ font-size:16px; color:#3c4360; max-width:720px; margin:0 0 26px; }
+  .btn{ display:inline-block; background:var(--accent); color:#fff; text-decoration:none; padding:13px 26px; border-radius:10px; font-size:16px; font-weight:700; box-shadow:0 8px 22px #1F6FD033; }
+  .btn:hover{ filter:brightness(1.06); }
+  .btn.ghost{ background:transparent; color:var(--accent); box-shadow:none; border:1px solid var(--accent); margin-left:10px; font-weight:400; }
+  .meta{ margin-top:12px; font-size:12.5px; color:var(--muted); }
+  section{ padding:42px 0; }
+  h2{ font-size:22px; margin:0 0 18px; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:16px; }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .card h3{ margin:0 0 8px; font-size:16px; color:var(--accent); }
+  .card p{ margin:0; font-size:13.5px; color:#3c4360; }
+  .steps{ counter-reset:s; display:grid; gap:12px; }
+  .step{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px 14px 52px; position:relative; font-size:14px; }
+  .step:before{ counter-increment:s; content:counter(s); position:absolute; left:16px; top:13px; width:24px; height:24px; border-radius:50%; background:var(--soft); color:var(--accent); font-weight:700; text-align:center; line-height:24px; font-size:13px; }
+  footer{ border-top:1px solid var(--line); padding:22px 0 40px; color:var(--muted); font-size:12.5px; }
+  footer a{ color:var(--accent); }
+  .tag{ display:inline-block; font-size:11.5px; color:var(--accent2); border:1px solid #f0c9c9; background:#fdf3f3; border-radius:99px; padding:1px 10px; margin-left:8px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <img src="icon.png" alt="引脉"/>
+    <b>引脉</b>
+    <span>文献关系图谱 · 开源免费 · Windows</span>
+  </div>
+  <div class="wrap hero">
+    <h1>把 3 亿篇论文，连成<em>一张能走的图</em>。</h1>
+    <p>引脉是一款免费开源的桌面文献工具：领域球图一眼看清学科版图，点开任意一篇就顺着「相似 / 参考文献 / 被引 / 同作者」走；个人文库自动归类；<b>把整篇英文论文免费翻译成中文 PDF</b>，译文放进原文旁边，并自动收进你的「译文」文库。</p>
+    <a class="btn" href="https://github.com/yh121121027-droid/yinmai/releases/latest">⬇ 免费下载（Windows）</a>
+    <a class="btn ghost" href="https://github.com/yh121121027-droid/yinmai">GitHub 源码</a>
+    <div class="meta">AGPL-3.0 开源 · 数据来自 OpenAlex（CC0）· 安装包约 210 MB</div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>能做什么</h2>
+    <div class="grid">
+      <div class="card"><h3>联网全库 + 本地兜底</h3><p>联网直连 OpenAlex 全量 3 亿篇：领域球图数字、领域/专题列表、搜索都走 API；断网或用完额度自动回退到内置 40 万篇离线数据。</p></div>
+      <div class="card"><h3>双分类：领域 + 期刊</h3><p>27 个领域球 → 细分领域（中英对照）→ 文献；也能按期刊名（在线 200 种 + 本地 300 种）看。</p></div>
+      <div class="card"><h3>关系图谱</h3><p>相似文献、参考文献、被引、同作者、更早/更晚，一键加入图谱；热力上色（时间 × 被引），节点可拖动。</p></div>
+      <div class="card"><h3>我的文库</h3><p>可建多个文库；PDF / ZIP 导入自动识别标题、DOI、作者、年份、摘要；自动按细分领域归类；GB/T 7714 / BibTeX / RIS 一键导出。</p></div>
+      <div class="card"><h3>免费全文翻译<span class="tag">默认绑定免费 AI</span></h3><p>整篇 PDF 逐段翻成中文，排版成 A4 中文 PDF 存到原文件旁的 <b>译文\</b> 子目录，并自动进「我的文库 · 译文」；扫描件可配视觉模型 OCR。</p></div>
+      <div class="card"><h3>左侧整篇 PDF 预览 + 免费下载</h3><p>开放获取全文免费下载到本地，左栏用 pdf.js 逐页预览；没有开放获取的会明确标注并给 DOI 直达。</p></div>
+      <div class="card"><h3>安全与隐私</h3><p>账号与文库全部本地存储（PBKDF2 密码哈希 + RC4 加密落盘）；Electron 安全加固（沙箱、CSP、关闭调试、fuses、asar 完整性）；数据不经过我们的服务器。</p></div>
+      <div class="card"><h3>完全免费</h3><p>个人版全功能免费、代码公开（AGPL-3.0）。AI 翻译默认绑定免费接口，也可以填自己的 OpenAI 兼容 API。</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>三步开始</h2>
+    <div class="steps">
+      <div class="step">下载并安装 <b>引脉 Setup</b>（Windows 10/11 x64）。安装包未购买签名证书，SmartScreen 提示「未知发布者」时点「更多信息 → 仍要运行」即可。</div>
+      <div class="step">打开后用 ORCID / GitHub / 邮箱登录（也可直接点「联网」跳领域球图）。要联网请到右上角「Key」用邮箱领一个免费的 OpenAlex API Key（每天 $1 额度）。</div>
+      <div class="step">点开任意论文 → 看左栏 PDF 预览 → 点「🌐 全文翻译成中文 PDF」→ 译文就在原文件旁边的 译文\ 文件夹和「我的文库 · 译文」里。</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    引脉 · 文献关系图谱　|　<a href="https://github.com/yh121121027-droid/yinmai">GitHub</a>　|　<a href="https://github.com/yh121121027-droid/yinmai/releases">下载 / 更新日志</a>　|　数据：OpenAlex（CC0）
+  </div>
+</footer>
+</body>
+</html>

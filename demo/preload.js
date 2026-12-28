@@ -28,6 +28,10 @@ contextBridge.exposeInMainWorld('ymFile', {
   fetchBytes: (u) => ipcRenderer.invoke('file:fetchbytes', u),
 });
 
+contextBridge.exposeInMainWorld('ymApp', {
+  checkUpdate: () => ipcRenderer.invoke('app:update'),
+});
+
 contextBridge.exposeInMainWorld('ymAI', {
   chat: (p) => ipcRenderer.invoke('ai:chat', p),
 });
