@@ -987,10 +987,7 @@ function showLoginStep2(mode){
   const cfg = _oaCfg[mode] || {};
   document.getElementById('oaId').value = cfg.id || '';
   document.getElementById('oaSec').value = cfg.secret || '';
-  const cb = '<b style="user-select:all;word-break:break-all">' + OAUTH_CB_URL + '</b>';
-  document.getElementById('oaDesc').innerHTML = (mode === 'orcid')
-    ? '真实 ORCID 授权：先在 ORCID 开发者工具注册公共 API 客户端（免费），Redirect URI 填 ' + cb + '，再把 Client ID / Client Secret 填到下面。<br><a href="https://orcid.org/developer-tools" target="_blank" rel="noopener" style="color:var(--accent)">打开 ORCID 开发者工具</a>'
-    : '真实 GitHub 授权：在 GitHub 建 OAuth App（Settings → Developer settings → OAuth Apps），Authorization callback URL 填 ' + cb + '。填 Client Secret 走浏览器授权；只填 Client ID 走设备码。<br><a href="https://github.com/settings/developers" target="_blank" rel="noopener" style="color:var(--accent)">打开 GitHub 开发者设置</a>';
+  document.getElementById('oaDesc').innerHTML = '';
   document.getElementById('oaGo').textContent = (mode === 'orcid') ? '用 ORCID 授权登录' : '用 GitHub 授权登录';
   document.getElementById('oaSec').placeholder = (mode === 'orcid') ? 'Client Secret' : 'Client Secret（可留空 → 走设备码）';
   if(oaReady(mode)) setTimeout(() => { if(_loginMode === mode) doOAuth(); }, 60);
