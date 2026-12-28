@@ -36,7 +36,8 @@
 - 检查更新：顶栏「更新」+ 启动 6 秒后静默检查 GitHub Releases latest（API 挂了走网页 redirect 兜底），有新版本弹窗去下载页
 - 性能：进领域先用本地缓存立刻画出来再后台联网刷新（`oaCachedFor` 秒显）
 - 官网落地页：`site/index.html`（免费下载 / 功能介绍 / 三步开始）
-- 代码签名：未买证书；买了之后设 `CSC_LINK`（.pfx 路径）+ `CSC_KEY_PASSWORD` 再 `npx electron-builder --win nsis` 会自动签名（EV 证书可立即消掉 SmartScreen 提示）
+- 代码签名：未买证书；买了之后设 `CSC_LINK`（.pfx 路径）+ `CSC_KEY_PASSWORD`，双击 `demo/打包带签名.bat`（或 `npx electron-builder --win nsis`）会自动签名；EV 证书可立即消掉 SmartScreen 提示
+- 自动更新：顶栏「更新」或启动 6 秒后后台查 GitHub Releases；有新版本 → 确认后主进程下载安装包到 `下载\引脉更新\` 并 `shell.openPath` 直接启动安装程序（取消则打开下载页）
 - 联网下载自动存本地：领域拉取、搜索命中、补取的摘要都写进 `userData/oa_cache.json`（上限 4000 篇，最旧淘汰）；下次进同一领域先合并本地缓存（之前下过的也留着），断网/额度用完时用缓存兜底；「Key」对话框里显示已缓存篇数，可一键清缓存
 - 免费全文下载：详情页有开放获取 PDF 时出现「全文 PDF（开放获取）」和「⬇ 免费下载到本地」按钮，存到 `下载\引脉文献\年份 - 作者 - 标题.pdf`，下完可直接「打开文件夹」；返回网页/非 PDF 会被识破并提示
 - 左侧 PDF 预览：选中论文（OpenAlex 论文，且本地已下载或有开放获取链接）时，左栏展开「PDF 预览」，用 pdf.js 逐页渲染整个文件、可滚动；非论文（如文库导入的其他文档）不触发预览

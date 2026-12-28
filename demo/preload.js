@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('ymFile', {
 
 contextBridge.exposeInMainWorld('ymApp', {
   checkUpdate: () => ipcRenderer.invoke('app:update'),
+  downloadUpdate: (p) => ipcRenderer.invoke('app:downloadUpdate', p),
+  runInstaller: (p) => ipcRenderer.invoke('app:runInstaller', p),
 });
 
 contextBridge.exposeInMainWorld('ymAI', {

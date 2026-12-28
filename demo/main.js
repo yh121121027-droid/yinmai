@@ -330,13 +330,37 @@ ipcMain.handle('app:update', async () => {
     if (r.ok) {
       const j = await r.json();
       const latest = String(j.tag_name || '').replace(/^v/i, '');
-      return { ok: true, newer: _cmpVer(latest, cur) > 0, current: cur, latest: latest || cur, url: j.html_url || RELPAGE + '/latest', notes: String(j.name || '') };
+      const assets = (j.assets || []).map(a => ({ name: a.name, url: a.browser_download_url, size: a.size || 0 }));
+      return { ok: true, newer: _cmpVer(latest, cur) > 0, current: cur, latest: latest || cur, url: j.html_url || RELPAGE + '/latest', notes: String(j.name || ''), assets: assets };
     }
     return await viaWeb();   // 403/404 等 → 走网页 redirect 兜底
   } catch (e) {
     try { return await viaWeb(); } catch (e2) { return { ok: false, error: (e && e.name === 'AbortError') ? '超时' : String((e && e.message) || e) }; }
   }
 });
+// 下载更新安装包到 下载\引脉更新\，然后启动安装器
+ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
+  try {
+    const q = payload || {};
+    const u = String(q.url || '');
+    if (!/^https:\/\//i.test(u)) return { ok: false, error: '链接不对' };
+    const dir = path.join(app.getPath('downloads'), '引脉更新');
+    fs.mkdirSync(dir, { recursive: true });
+    const fn = String(q.name || 'yinmai-setup.exe').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 80) || 'yinmai-setup.exe';
+    const fp = path.join(dir, fn);
+    const r = await _fetchT(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 900000);
+    if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length < 1024 * 1024) return { ok: false, error: '文件不对（' + buf.length + ' 字节）' };
+    fs.writeFileSync(fp, buf);
+    return { ok: true, path: fp, bytes: buf.length };
+  } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '下载超时' : String((e && e.message) || e) }; }
+});
+ipcMain.handle('app:runInstaller', async (_e, p) => {
+  try { const err = await shell.openPath(String(p || '')); return err ? { ok: false, error: err } : { ok: true }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
 app.whenReady().then(() => {
   try {
     // 权限一律拒绝（不需要摄像头/麦克风/通知/剪贴板写入等）

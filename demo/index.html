@@ -260,6 +260,12 @@ html[data-theme="dark"] body{background:var(--bg)}
 html[data-theme="dark"] #topbar{background:#0d1015}
 html[data-theme="dark"] #q:focus{background:#1e2531;color:#e6e9f2;border-color:#3a465c}
 html[data-theme="dark"] #detail .abs{color:#c9d0dd}
+html[data-theme="dark"] #detail .au{color:#cfd5e2}
+html[data-theme="dark"] #detail .au span{color:#ffffff}
+html[data-theme="dark"] #detail .meta{color:#cfd5e2}
+html[data-theme="dark"] #detail a{color:#ffffff;text-decoration:underline}
+html[data-theme="dark"] #detail .ritem,#detail .smallrow{color:#dfe4ee}
+html[data-theme="dark"] #detail .ritem .m{color:#a6b0c3}
 html[data-theme="dark"] #detail .abs,html[data-theme="dark"] .notice{color:#c9d0dd}
 html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#1e2531;color:#e6e9f2}
 html[data-theme="dark"] #pdfscroll{background:#0d1015}
@@ -420,6 +426,7 @@ html[data-theme="dark"] .lvitem.on{background:var(--soft)}
       <button class="fmbtn themebtn">配色·白</button>
       <button class="fmbtn schemebtn">色系</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
+      <button id="btnpw" class="fmbtn" title="修改本机账号密码">改密码</button>
       <button id="btnlogout" class="fmbtn">退出</button>
     </span>
   </div>
@@ -1461,6 +1468,41 @@ document.getElementById('btnlogout').onclick = () => signOut();
     if(s && s.email){ state.user = s; document.getElementById('fvuser').textContent = '已登录：' + s.name; } }catch(e){}
 })();
 
+function pwDlg(){
+  const u = state.user;
+  if(!u){ toast('先登录'); return; }
+  if(u.m !== 'email'){ toast('只有邮箱注册的账号能改密码（ORCID / GitHub 走官方授权）'); return; }
+  let d = document.getElementById('pwdmain'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'pwdmain';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:126';
+  d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:20px 22px;width:380px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:10px">修改密码（' + esc(u.email) + '）</div>'
+    + '<input id="pwOld" type="password" placeholder="旧密码" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="pwNew" type="password" placeholder="新密码（至少 8 位）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<div id="pwMsg" style="color:var(--muted);min-height:18px;margin-bottom:8px"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end"><button id="pwCancel" class="fmbtn">关闭</button><button id="pwOk" class="fmbtn on">确认修改</button></div></div>';
+  document.body.appendChild(d);
+  const msg = t => { const el = document.getElementById('pwMsg'); if(el) el.textContent = t; };
+  document.getElementById('pwCancel').onclick = () => d.remove();
+  document.getElementById('pwOk').onclick = async () => {
+    try{
+      const em = u.email;
+      const acc = accAll()[em];
+      if(!acc || !acc.hash){ msg('没找到这个账号'); return; }
+      const oldP = document.getElementById('pwOld').value || '';
+      const newP = document.getElementById('pwNew').value || '';
+      if(newP.length < 8){ msg('新密码至少 8 位'); return; }
+      const h = await pwHash(oldP, acc.salt);
+      if(h.hash !== acc.hash){ msg('旧密码不对'); return; }
+      const h2 = await pwHash(newP);
+      accPut({ email: em, salt: h2.salt, hash: h2.hash, provider: 'email', created: acc.created || Date.now() });
+      d.remove();
+      try{ toast('密码已修改'); }catch(_){}
+    }catch(e){ msg('出错：' + ((e && e.message) || e)); }
+  };
+}
+document.getElementById('btnpw').onclick = pwDlg;
+
 let _loginMode = '', _loginReg = false;
 (async () => {
   try{
@@ -2096,8 +2138,17 @@ async function checkUpdate(silent){
     const r = (window.ymApp && window.ymApp.checkUpdate) ? await window.ymApp.checkUpdate() : { ok: false, error: '没带更新通道' };
     if(!r || !r.ok){ if(!silent) toast('检查更新失败：' + ((r && r.error) || '')); return; }
     if(r.newer){
-      const go = window.confirm('发现新版本 v' + r.latest + '（当前 v' + r.current + '）\n去下载？');
-      if(go && r.url) window.ymOAuth.open(r.url);
+      const go = window.confirm('发现新版本 v' + r.latest + '（当前 v' + r.current + '）\n点「确定」自动下载安装包并启动安装（约 200MB）\n点「取消」打开下载页');
+      if(go){
+        const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
+        if(!a){ if(r.url) window.ymOAuth.open(r.url); return; }
+        toast('开始下载更新 v' + r.latest + '（' + Math.round((a.size || 0) / 1048576) + ' MB）…');
+        const dr = (window.ymApp && window.ymApp.downloadUpdate) ? await window.ymApp.downloadUpdate({ url: a.url, name: a.name }) : { ok: false, error: '没带下载通道' };
+        if(dr && dr.ok){
+          toast('下载完成，正在启动安装程序…');
+          await window.ymApp.runInstaller(dr.path);
+        } else toast('更新下载失败：' + ((dr && dr.error) || ''));
+      } else if(r.url) window.ymOAuth.open(r.url);
     } else if(!silent) toast('已是最新版本 v' + r.current);
   }catch(e){ if(!silent) toast('检查更新失败：' + ((e && e.message) || e)); }
 }
