@@ -222,6 +222,16 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 #topbar a{color:#e8e8e8}
 .logincard{box-shadow:0 8px 24px #0000000f}
 .libbtn,.fmbtn{border-radius:4px}
+
+/* 登录页：左黑右白两栏 */
+.logincard{display:flex;width:660px;min-height:352px;padding:0;text-align:left;border-radius:8px;overflow:hidden}
+.lgbrand{width:240px;flex:0 0 240px;background:#242424;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px}
+.lgbrand img{width:96px;height:96px;border-radius:20px}
+.lgbrand h1{color:#fff;font-size:22px;margin:8px 0 0}
+.lgbrand p{color:#9a9a9a;font-size:12px;margin:0}
+.lgform{flex:1;padding:40px 34px}
+.lgform h2{font-size:18px;margin:0 0 2px;color:#222}
+.lgform .sub{margin:0 0 20px;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -308,19 +318,25 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 <div id="intro"><video id="introVid" src="intro.mp4" playsinline muted></video></div>
 <div id="login">
   <div class="logincard">
-    <img src="icon.png" alt="科研狗"/>
-    <h1>引脉</h1>
-    <p class="sub">文献关系图谱 · 先登录</p>
-    <div id="loginstep1">
-      <button class="loginbtn orcid" data-m="orcid">用 ORCID 登录</button>
-      <button class="loginbtn" data-m="email">用邮箱登录</button>
-      <button class="loginbtn github" data-m="github">用 GitHub 登录</button>
+    <div class="lgbrand">
+      <img src="icon.png" alt="科研狗"/>
+      <h1>引脉</h1>
+      <p>文献关系图谱</p>
     </div>
-    <div id="loginstep2" class="loginform" style="display:none">
-      <input id="loginInput" value=""/>
-      <div class="row"><button id="loginBack">返回</button><button id="loginGo">登录</button></div>
+    <div class="lgform">
+      <h2>登录</h2>
+      <p class="sub">选择一种方式开始</p>
+      <div id="loginstep1">
+        <button class="loginbtn orcid" data-m="orcid">用 ORCID 登录</button>
+        <button class="loginbtn" data-m="email">用邮箱登录</button>
+        <button class="loginbtn github" data-m="github">用 GitHub 登录</button>
+      </div>
+      <div id="loginstep2" class="loginform" style="display:none">
+        <input id="loginInput" value=""/>
+        <div class="row"><button id="loginBack">返回</button><button id="loginGo">登录</button></div>
+      </div>
+      <div class="loginhint">本地演示：三种方式均在本机模拟，不联网、不上传任何东西。</div>
     </div>
-    <div class="loginhint">本地演示：三种方式均在本机模拟，不联网、不上传任何东西。</div>
   </div>
 </div>
 <div id="fieldview">
