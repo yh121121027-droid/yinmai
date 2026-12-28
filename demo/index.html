@@ -278,6 +278,22 @@ html[data-theme="dark"] .edge.cit{stroke:#c98a2e}
 html[data-theme="dark"] .lvitem.on{background:var(--soft)}
 
 /* ===== Hermes 风格（Fumadocs 中性黑白 + Inter/等宽） ===== */
+/* 顶栏（原网易云深色顶栏规则随后生效，这里强制改回中性并保证字色随主题） */
+#topbar{background:var(--panel)!important;border-bottom:1px solid var(--line)!important;color:var(--text)!important}
+.brand h1{color:var(--text)!important}
+.brand small{color:var(--muted)!important}
+#topbar a{color:var(--text)}
+#q{background:var(--bg)!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:8px!important}
+#q::placeholder{color:var(--muted)!important}
+#q:focus{background:var(--bg)!important;color:var(--text)!important;border-color:var(--line)!important}
+#topbar .tabs{background:var(--soft)!important}
+#topbar .tabs button{color:var(--muted)!important}
+#topbar .tabs button.on{background:var(--panel)!important;color:var(--text)!important;box-shadow:0 1px 2px rgba(0,0,0,.08)!important}
+html[data-theme="dark"] #topbar .tabs button.on{background:#2a2a2a!important}
+/* 实心按钮：底和字永远反色（白框黑字 / 黑框白字） */
+#dlgbtns button:last-child{background:var(--accent)!important;color:var(--afg)!important;border-color:var(--accent)!important}
+.fmbtn.on,.libbtn.on{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--afg)!important}
+
 :root{
   --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
   --mono:ui-monospace,"JetBrains Mono","Cascadia Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
