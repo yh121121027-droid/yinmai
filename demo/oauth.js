@@ -50,7 +50,7 @@ function ensureServer(){
 
 // 授权码流程：开浏览器 → 本地 /callback 收 code → POST 换 token
 async function codeFlow(opts) {
-  const { authorizeUrl, tokenUrl, clientId, clientSecret, scope, open, timeoutMs = 300000 } = opts;
+  const { authorizeUrl, tokenUrl, clientId, clientSecret, scope, open, timeoutMs = 1200000 } = opts;
   await ensureServer();
   const state = crypto.randomBytes(12).toString('hex');
   const u = new URL(authorizeUrl);
