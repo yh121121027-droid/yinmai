@@ -208,6 +208,44 @@ ipcMain.handle('file:download', async (_e, payload) => {
 });
 ipcMain.handle('file:reveal', (_e, p) => { try { shell.showItemInFolder(String(p)); return true; } catch (e) { return false; } });
 
+// ---------- 左侧 PDF 预览取字节 ----------
+ipcMain.handle('file:read', async (_e, p) => {
+  try { const b = fs.readFileSync(String(p)); return { ok: true, data: new Uint8Array(b) }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('file:fetchbytes', async (_e, url) => {
+  try {
+    const u = String(url || '');
+    if (!/^https?:\/\//i.test(u)) return { ok: false, error: '链接不对' };
+    const res = await net.fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } });
+    if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
+    if (buf.slice(0, 5).toString() !== '%PDF-') return { ok: false, error: '返回的不是 PDF（出版商拦了/是网页）' };
+    return { ok: true, data: new Uint8Array(buf) };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
+// ---------- AI 翻译（OpenAI 兼容 /chat/completions） ----------
+ipcMain.handle('ai:chat', async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const base = String(p.base || '').replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(base)) return { ok: false, error: 'Base URL 要以 http(s):// 开头' };
+    const r = await net.fetch(base + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + String(p.key || '') },
+      body: JSON.stringify({ model: p.model, messages: p.messages || [], temperature: typeof p.temperature === 'number' ? p.temperature : 0.2, stream: false })
+    });
+    const t = await r.text();
+    if (!r.ok) return { ok: false, error: 'HTTP ' + r.status + ' ' + t.slice(0, 200) };
+    let j = null; try { j = JSON.parse(t); } catch (e) { return { ok: false, error: '返回的不是 JSON' }; }
+    const msg = (((j.choices || [])[0] || {}).message || {}).content || '';
+    if (!msg) return { ok: false, error: '返回里没有内容' };
+    return { ok: true, text: String(msg) };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();

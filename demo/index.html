@@ -40,7 +40,12 @@ body{margin:0;font:13px/1.55 "Times New Roman","SimSun","宋体",serif;
 
 main{flex:1;display:flex;min-height:0}
 #side{width:280px;flex:0 0 280px;background:var(--panel);border-right:1px solid var(--line);
-  display:flex;flex-direction:column;min-height:0}
+  display:flex;flex-direction:column;min-height:0;position:relative}
+#side.pdfon{width:390px;flex:0 0 390px}
+#pdfpane{position:absolute;inset:0;background:#fff;display:none;flex-direction:column;z-index:6}
+#pdfhead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
+#pdfscroll{overflow:auto;padding:6px;flex:1;background:#f2f5fa}
+#pdfscroll canvas{display:block;margin:0 auto 8px;box-shadow:0 1px 5px rgba(0,0,0,.18);background:#fff}
 .sidehead{padding:12px 16px 6px;display:flex;align-items:baseline;gap:8px}
 .sidehead h2{margin:0;font-size:11px;letter-spacing:1px;color:var(--muted);font-weight:600}
 .sidehead .n{font-size:11px;color:#a3a9bd}
@@ -104,6 +109,7 @@ main{flex:1;display:flex;min-height:0}
 #detail .sec h3 .cnt{font-weight:400;color:#a3a9bd}
 #detail .sec h3 .addall{margin-left:auto;font-size:10.5px;color:var(--accent);cursor:pointer;letter-spacing:0}
 #detail .abs{font-size:12px;color:#3c4360;line-height:1.65}
+#detail #zhbox{font-family:"Times New Roman","SimSun","宋体",serif}
 .ritem{padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:flex-start}
 .ritem:hover{background:var(--hover)}
 .ritem .t{flex:1;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -274,6 +280,10 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <div class="sidelist" id="hotlist" style="flex:1.2"></div>
       <div class="sidehead"><h2>作者 TOP 20</h2><span class="n" id="nau"></span></div>
       <div class="sidelist" id="aulist" style="flex:0.8"></div>
+      <div id="pdfpane">
+        <div id="pdfhead"><div id="pdfttl" style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">PDF 预览</div><span id="pdfstat" style="font-size:11px;color:var(--muted);flex:none"></span><button id="pdfpaneClose" class="fmbtn" style="flex:none">收起</button></div>
+        <div id="pdfscroll"></div>
+      </div>
     </aside>
     <section id="stage">
       <div id="crumb">图谱 · 已载入 <b id="nload">0</b> 篇</div>
@@ -384,6 +394,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <button id="btnlib2" class="fmbtn">我的文库</button>
       <button id="fomode" class="fmbtn" title="联网(OpenAlex 全库) / 本地 40 万篇">本地</button>
       <button id="fvkey" class="fmbtn" title="OpenAlex API Key">Key</button>
+      <button id="fvaicfg" class="fmbtn" title="AI 翻译 API（OpenAI 兼容）">AI</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
       <button id="btnlogout" class="fmbtn">退出</button>
     </span>
@@ -717,6 +728,7 @@ function updateHighlight(){
 
 function select(id){
   state.sel = id;
+  try{ pdfPreviewSync(); }catch(e){ console.log('pdfPreview', e); }
   if(!state.graphIds.has(id)) { /* 已在图上；若从列表点进来则先加入 */ }
   renderDetail(); updateHighlight();
   srvExpand(id);
@@ -771,7 +783,7 @@ function workHTML(w){
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
   ${w.pdf ? `<div class="sec"><h3>全文 PDF（开放获取）</h3><button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button><div class="notice" id="pdfmsg"></div></div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
-  ${w.a?`<div class="sec"><h3>摘要</h3><div class="abs">${esc(w.a)}</div></div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
+  ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新翻译' : 'AI 翻译'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
     ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
@@ -790,6 +802,129 @@ function workHTML(w){
   <div class="sec"><h3>更早（同主题高被引）</h3>${earlier.map(x=>li(x.i)).join('')}</div>
   <div class="sec"><h3>更晚（同主题高被引）</h3>${later.map(x=>li(x.i)).join('')}</div>`;
 }
+let _pdfCurId = null, _pdfBytesCache = new Map();
+function pdfPaneHide(){
+  _pdfCurId = null;
+  const pane = document.getElementById('pdfpane');
+  if(pane) pane.style.display = 'none';
+  const side = document.getElementById('side');
+  if(side) side.classList.remove('pdfon');
+}
+function isPaperWork(w){ return !!w && (/^W\d+$/.test(String(w.i || '')) || w.oa === 1); }
+function pdfPreviewSync(){
+  const w = state.sel ? byId.get(state.sel) : null;
+  if(w && isPaperWork(w) && (w.pdfLocal || w.pdf)) pdfPreviewShow(w); else pdfPaneHide();
+}
+async function pdfBytesFor(w){
+  if(_pdfBytesCache.has(w.i)) return _pdfBytesCache.get(w.i);
+  let u8 = null, err = null;
+  if(w.pdfLocal && window.ymFile && window.ymFile.read){
+    const r = await window.ymFile.read(w.pdfLocal);
+    if(r && r.ok && r.data) u8 = r.data; else if(r) err = r.error;
+  }
+  if(!u8 && w.pdf && window.ymFile && window.ymFile.fetchBytes){
+    const r = await window.ymFile.fetchBytes(w.pdf);
+    if(r && r.ok && r.data) u8 = r.data; else err = (r && r.error) || '取不到 PDF';
+  }
+  if(!u8) throw new Error(err || '没有可用的 PDF 来源');
+  if(!(u8 instanceof Uint8Array)) u8 = new Uint8Array(u8 && u8.data ? u8.data : u8);
+  _pdfBytesCache.set(w.i, u8);
+  while(_pdfBytesCache.size > 5){ const k0 = _pdfBytesCache.keys().next().value; _pdfBytesCache.delete(k0); }
+  return u8;
+}
+async function pdfPreviewShow(w){
+  if(!w || !isPaperWork(w)) return;
+  const pane = document.getElementById('pdfpane');
+  if(!pane) return;
+  if(_pdfCurId === w.i && pane.style.display === 'flex') return;
+  _pdfCurId = w.i;
+  pane.style.display = 'flex';
+  document.getElementById('side').classList.add('pdfon');
+  document.getElementById('pdfttl').textContent = 'PDF 预览 · ' + (w.t || '').slice(0, 46);
+  document.getElementById('pdfstat').textContent = '';
+  document.getElementById('pdfpaneClose').onclick = pdfPaneHide;
+  const body = document.getElementById('pdfscroll'), stat = document.getElementById('pdfstat');
+  body.innerHTML = '<div style="padding:10px;color:#6b7280;font-size:12px">正在取 PDF…</div>';
+  try{
+    const u8 = await pdfBytesFor(w);
+    if(_pdfCurId !== w.i) return;
+    if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+    const doc = await pdfjsLib.getDocument({ data: u8.slice() }).promise;
+    if(_pdfCurId !== w.i) return;
+    body.innerHTML = '';
+    const W0 = (body.clientWidth || 370) - 14;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    for(let p = 1; p <= doc.numPages; p++){
+      if(_pdfCurId !== w.i) return;
+      stat.textContent = p + ' / ' + doc.numPages;
+      const page = await doc.getPage(p);
+      const vp0 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: W0 / vp0.width });
+      const cv = document.createElement('canvas');
+      cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr);
+      cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px';
+      body.appendChild(cv);
+      const ctx = cv.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+    }
+    if(_pdfCurId === w.i) stat.textContent = '共 ' + doc.numPages + ' 页';
+  }catch(e){
+    if(_pdfCurId === w.i) body.innerHTML = '<div style="padding:10px;color:#b45309;font-size:12px">预览没取到：' + esc((e && e.message) || String(e)) + '</div>';
+  }
+}
+function aiCfg(){ try{ return JSON.parse(localStorage.getItem('ym_ai_cfg') || '{}') || {}; }catch(e){ return {}; } }
+let _aiChat = (p) => (window.ymAI && window.ymAI.chat) ? window.ymAI.chat(p) : Promise.resolve({ ok: false, error: '这个版本没带 AI 通道' });
+function aiDlg(){
+  let d = document.getElementById('aidlg');
+  if(d) d.remove();
+  const c = aiCfg();
+  d = document.createElement('div'); d.id = 'aidlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:125';
+  d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px 22px;width:460px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">AI 翻译 API（OpenAI 兼容）</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">填任一 OpenAI 兼容接口：Base URL 例 https://api.deepseek.com（或 .../v1）、模型名例 deepseek-chat、API Key。摘要右上角「AI 翻译」会调用它翻成中文。</div>'
+    + '<input id="aiBase" placeholder="Base URL  https://api.deepseek.com" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiModel" placeholder="模型名  deepseek-chat" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiKey" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<div id="aiMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+    + '<button id="aiClr" class="fmbtn">清空</button>'
+    + '<button id="aiSave" class="fmbtn on">保存</button>'
+    + '<button id="aiClose" class="fmbtn">关闭</button></div></div>';
+  document.body.appendChild(d);
+  const msg = t => { document.getElementById('aiMsg').textContent = t; };
+  document.getElementById('aiBase').value = c.base || '';
+  document.getElementById('aiModel').value = c.model || '';
+  document.getElementById('aiKey').value = c.key || '';
+  document.getElementById('aiClose').onclick = () => d.remove();
+  document.getElementById('aiClr').onclick = () => { localStorage.removeItem('ym_ai_cfg'); msg('已清空'); };
+  document.getElementById('aiSave').onclick = () => {
+    const base0 = document.getElementById('aiBase').value.trim();
+    const model0 = document.getElementById('aiModel').value.trim();
+    const key0 = document.getElementById('aiKey').value.trim();
+    if(!base0 || !model0 || !key0){ msg('三项都要填'); return; }
+    localStorage.setItem('ym_ai_cfg', JSON.stringify({ base: base0, model: model0, key: key0 }));
+    d.remove();
+    try{ toast('AI 翻译 API 已保存（' + model0 + '）'); }catch(_){}
+  };
+}
+async function aiTranslate(w){
+  if(!w || !w.a) return;
+  const c = aiCfg();
+  if(!c.key || !c.base || !c.model){ aiDlg(); return; }
+  const box = document.getElementById('zhbox');
+  if(box) box.textContent = '翻译中…';
+  const r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
+    { role: 'system', content: '你是学术翻译。把用户给的论文标题和摘要译成准确通顺的简体中文；专业术语首次出现时中文后括注英文；只输出译文，不要解释。' },
+    { role: 'user', content: '标题：' + (w.t || '') + '\n\n摘要：' + (w.a || '') }
+  ] });
+  if(r && r.ok){
+    w.zh = String(r.text || '').trim();
+    if(w.oa) oaCachePut(w);
+    if(state.sel === w.i) renderDetail();
+  } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
+}
 function oaPdfName(w){
   const a0 = (w.au && w.au[0] && w.au[0][1]) || '';
   const s0 = [w.y ? String(w.y) : '', a0, w.t || ''].filter(Boolean).join(' - ');
@@ -805,12 +940,14 @@ async function oaDownloadPdf(w){
       w.pdfLocal = r.path;
       if(el){ el.innerHTML = '已存到本地：' + esc(r.path) + ' · <span style="color:#1F6FD0;cursor:pointer" id="pdfOpen">打开文件夹</span>'; const o = document.getElementById('pdfOpen'); if(o) o.onclick = () => window.ymFile.reveal(r.path); }
       try{ toast('PDF 已下载：' + r.path); }catch(_){}
+      if(state.sel === w.i) pdfPreviewShow(w);
     } else if(el){ el.textContent = '没下成：' + ((r && r.error) || '未知原因'); }
   }catch(e){ if(el) el.textContent = '没下成：' + ((e && e.message) || e); }
 }
 function bindDetail(){
   document.querySelectorAll('#detail [data-addlib]').forEach(el => el.onclick = () => addCurrentToLib());
   document.querySelectorAll('#detail [data-pdf]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) oaDownloadPdf(w); });
+  document.querySelectorAll('#detail [data-zh]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) aiTranslate(w); });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
@@ -1590,6 +1727,7 @@ document.getElementById('fomode').onclick = () => {
   oaSetMode(!on);
 };
 document.getElementById('fvkey').onclick = oaKeyDlg;
+document.getElementById('fvaicfg').onclick = aiDlg;
 fvSyncOnlineBtn();
 oaCacheLoad().catch(() => {});
 

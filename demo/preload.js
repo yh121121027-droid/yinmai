@@ -21,6 +21,12 @@ contextBridge.exposeInMainWorld('ymFile', {
   save: (p) => ipcRenderer.invoke('file:save', p),
   download: (p) => ipcRenderer.invoke('file:download', p),
   reveal: (p) => ipcRenderer.invoke('file:reveal', p),
+  read: (p) => ipcRenderer.invoke('file:read', p),
+  fetchBytes: (u) => ipcRenderer.invoke('file:fetchbytes', u),
+});
+
+contextBridge.exposeInMainWorld('ymAI', {
+  chat: (p) => ipcRenderer.invoke('ai:chat', p),
 });
 
 contextBridge.exposeInMainWorld('ymOaCache', {
