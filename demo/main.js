@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, ipcMain, net, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, net, dialog, session } = require('electron');
 const oauth = require('./oauth');
 // 让 OAuth 的 HTTP 走 Chromium 网络栈（会用系统代理，GitHub 才连得上）
 try { oauth.setFetch((u, opt) => net.fetch(u, opt)); } catch (e) {}
@@ -28,9 +28,15 @@ function createWindow() {
     show: false,
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, experimentalFeatures: false, devTools: !!process.env.YM_DEV, preload: path.join(__dirname, 'preload.js') },
   });
 
+  // 生产态屏蔽开发者工具快捷键
+  win.webContents.on('before-input-event', (ev, input) => {
+    if (input.type !== 'keyDown') return;
+    const k = String(input.key || '').toLowerCase();
+    if (k === 'f12' || (input.control && input.shift && (k === 'i' || k === 'j' || k === 'c')) || (input.control && k === 'u')) ev.preventDefault();
+  });
   win.once('ready-to-show', () => { win.show(); });
   win.loadFile(path.join(__dirname, 'index.html'));
 
@@ -196,8 +202,9 @@ ipcMain.handle('file:download', async (_e, payload) => {
     let fn = String(p.name || 'paper.pdf').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110);
     if (!/\.pdf$/i.test(fn)) fn += '.pdf';
     let fp = path.join(dir, fn), k = 1;
-    while (fs.existsSync(fp)) { fp = path.join(dir, fn.replace(/\.pdf$/i, '') + '_' + (++k) + '.pdf'); }
-    const res = await net.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } });
+    while (fs.existsSync(fp) && k < 500) { fp = path.join(dir, fn.replace(/\.pdf$/i, '') + '_' + (++k) + '.pdf'); }
+    if (fs.existsSync(fp)) fp = path.join(dir, fn.replace(/\.pdf$/i, '') + '_' + Date.now().toString(36) + '.pdf');
+    const res = await _fetchT(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } }, 60000);
     if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
@@ -217,7 +224,7 @@ ipcMain.handle('file:fetchbytes', async (_e, url) => {
   try {
     const u = String(url || '');
     if (!/^https?:\/\//i.test(u)) return { ok: false, error: '链接不对' };
-    const res = await net.fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } });
+    const res = await _fetchT(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } }, 60000);
     if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
@@ -236,18 +243,18 @@ ipcMain.handle('ai:chat', async (_e, payload) => {
     if (!/\/chat\/completions$/.test(base) && !/\/openai$/.test(base)) base += '/chat/completions';
     const _hdrs = { 'Content-Type': 'application/json' };
     if (p.key) _hdrs['Authorization'] = 'Bearer ' + String(p.key);
-    const r = await net.fetch(base, {
+    const r = await _fetchT(base, {
       method: 'POST',
       headers: _hdrs,
       body: JSON.stringify({ model: p.model, messages: p.messages || [], temperature: typeof p.temperature === 'number' ? p.temperature : 0.2, stream: false })
-    });
+    }, 180000);
     const t = await r.text();
     if (!r.ok) return { ok: false, error: 'HTTP ' + r.status + ' ' + t.slice(0, 200) };
     let j = null; try { j = JSON.parse(t); } catch (e) { return { ok: false, error: '返回的不是 JSON' }; }
     const msg = (((j.choices || [])[0] || {}).message || {}).content || '';
     if (!msg) return { ok: false, error: '返回里没有内容' };
     return { ok: true, text: String(msg) };
-  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '请求超时（180 秒）' : String((e && e.message) || e) }; }
 });
 
 // ---------- 译文 PDF：存到原 PDF 同目录的 译文\ 子文件夹 ----------
@@ -260,7 +267,8 @@ ipcMain.handle('file:savetranspdf', async (_e, payload) => {
     let name = String(q.name || 'paper').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110).replace(/\.pdf$/i, '');
     let fp = path.join(outDir, name + '.pdf');
     let k = 1;
-    while (fs.existsSync(fp)) { fp = path.join(outDir, name + ' (' + (++k) + ').pdf'); }
+    while (fs.existsSync(fp) && k < 500) { fp = path.join(outDir, name + ' (' + (++k) + ').pdf'); }
+    if (fs.existsSync(fp)) fp = path.join(outDir, name + ' (' + Date.now().toString(36) + ').pdf');
     const tmp = path.join(app.getPath('temp'), 'ym_trans_' + Date.now() + '.html');
     fs.writeFileSync(tmp, String(q.html || ''), 'utf8');
     const w2 = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, javascript: false } });
@@ -288,7 +296,23 @@ ipcMain.handle('file:storepdf', async (_e, payload) => {
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
+// 带超时的 net.fetch（防网络挂死；AbortError 会走 catch）
+function _fetchT(url, opt, ms) {
+  const ac = new AbortController();
+  const t = setTimeout(() => { try { ac.abort(); } catch (e) {} }, ms || 60000);
+  return net.fetch(url, Object.assign({}, opt || {}, { signal: ac.signal })).finally(() => clearTimeout(t));
+}
+
 app.whenReady().then(() => {
+  try {
+    // 权限一律拒绝（不需要摄像头/麦克风/通知/剪贴板写入等）
+    session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+  } catch (e) {}
+  app.on('web-contents-created', (_e, contents) => {
+    contents.on('will-attach-webview', (ev) => ev.preventDefault());
+    contents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url || '')) shell.openExternal(url); return { action: 'deny' }; });
+  });
   Menu.setApplicationMenu(null);
   createWindow();
   app.on('activate', () => {

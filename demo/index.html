@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://api.openalex.org https://text.pollinations.ai https://api.siliconflow.cn https://open.bigmodel.cn https://openrouter.ai https://api.deepseek.com http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"/>
 <title>引脉 · 文献关系图谱 Demo</title>
 <link rel="icon" href="icon.png"/>
 <style>
@@ -411,6 +412,19 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 "use strict";
 const WORKS = KB.works, META = KB.meta;
 const _F_SNAP = JSON.parse(JSON.stringify(window.YM_FIELDS || {}));
+/* ---------- 健壮性兜底：任何未捕获异常只记日志 + 轻提示，不打断界面 ---------- */
+let _ymErrCnt = 0, _ymErrToastT = 0;
+function _ymLoggedErr(where, e){
+  _ymErrCnt++;
+  try { console.error('[ym] ' + where, e); } catch(_) {}
+  const now = Date.now();
+  if(now - _ymErrToastT > 8000){
+    _ymErrToastT = now;
+    try { if(typeof toast === 'function') toast('小毛病已忽略（' + where + '）'); } catch(_) {}
+  }
+}
+window.addEventListener('error', ev => { _ymLoggedErr('error', (ev && (ev.error || ev.message)) || ev); });
+window.addEventListener('unhandledrejection', ev => { _ymLoggedErr('promise', (ev && ev.reason) || ev); });
 const byId = new Map();
 WORKS.forEach(w => byId.set(w.i, w));
 const authorWorks = new Map();
@@ -857,7 +871,8 @@ async function pdfPreviewShow(w){
     body.innerHTML = '';
     const W0 = (body.clientWidth || 370) - 14;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    for(let p = 1; p <= doc.numPages; p++){
+    const maxP = Math.min(doc.numPages, 120);
+    for(let p = 1; p <= maxP; p++){
       if(_pdfCurId !== w.i) return;
       stat.textContent = p + ' / ' + doc.numPages;
       const page = await doc.getPage(p);
@@ -870,16 +885,18 @@ async function pdfPreviewShow(w){
       const ctx = cv.getContext('2d');
       await page.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
     }
-    if(_pdfCurId === w.i) stat.textContent = '共 ' + doc.numPages + ' 页';
+    if(_pdfCurId === w.i) stat.textContent = '共 ' + doc.numPages + ' 页' + (doc.numPages > 120 ? '（只预览前 120 页）' : '');
   }catch(e){
     if(_pdfCurId === w.i) body.innerHTML = '<div style="padding:10px;color:#b45309;font-size:12px">预览没取到：' + esc((e && e.message) || String(e)) + '</div>';
   }
 }
 /* ---------- 从 PDF 自动识别题录（标题/DOI/作者/年份/摘要），供导出 ---------- */
 async function pdfAutoMeta(w){
-  if(!w || !w.i || w._mt) return;
+  if(!w || !w.i) return;
   if(!(w.pdfLocal || w.pdf)) return;
-  w._mt = 1;
+  if(w._mt === 1 || w.pmeta) return;
+  if((w._mtc || 0) >= 2) return;
+  w._mt = 1; w._mtc = (w._mtc || 0) + 1;
   try{
     const u8 = await pdfBytesFor(w);
     const r = await readPdfText(u8.slice());
@@ -894,7 +911,7 @@ async function pdfAutoMeta(w){
     if(w.oa) oaCachePut(w);
     if(state.sel === w.i) renderDetail();
     return pm;
-  }catch(e){ console.log('pdfAutoMeta', e && e.message); }
+  }catch(e){ w._mt = 0; console.log('pdfAutoMeta', e && e.message); }
 }
 async function exportOne(w, fmt){
   if(!w) return;
@@ -967,11 +984,15 @@ function aiDlg(){
 }
 async function aiTranslate(w){
   if(!w || !w.a) return;
+  if(w._zhBusy) return;
   const c = aiCfg();
   if(!c.base || !c.model){ aiDlg(); return; }
   const box = document.getElementById('zhbox');
   if(box) box.textContent = '翻译中…';
-  const r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
+  w._zhBusy = 1;
+  let r = null;
+  try{
+    r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
     { role: 'system', content: '你是学术翻译。把用户给的论文标题和摘要译成准确通顺的简体中文；专业术语首次出现时中文后括注英文；只输出译文，不要解释。' },
     { role: 'user', content: '标题：' + (w.t || '') + '\n\n摘要：' + (w.a || '') }
   ] });
@@ -981,6 +1002,8 @@ async function aiTranslate(w){
     if(state.sel === w.i) renderDetail();
 
   } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
+  }catch(e){ if(box) box.textContent = '翻译失败：' + ((e && e.message) || e); }
+  finally { w._zhBusy = 0; }
 }
 function libPutZh(w){
   if(!w || (!w.zh && !w.zhpdf)) return;
@@ -1055,6 +1078,8 @@ async function pdfFullTranslate(w){
   const box = document.getElementById('transmsg');
   const say = t => { if(box) box.textContent = t; };
   if(!w || !(w.pdfLocal || w.pdf)) return;
+  if(w._trBusy) return;
+  w._trBusy = 1;
   try{
     say('读取全文…');
     const u8 = await pdfBytesFor(w);
@@ -1066,15 +1091,29 @@ async function pdfFullTranslate(w){
       for(let k = 0; k < t.length; k += 1800) chunks.push({ p: i + 1, t: t.slice(k, k + 1800) });
     });
     if(!chunks.length) throw new Error('这份 PDF 没提取到文字（可能是扫描件/图片版）');
+    const totalLen = chunks.reduce((a, c) => a + c.t.length, 0);
+    if(totalLen > 500000) throw new Error('这篇太长（约 ' + Math.round(totalLen / 10000) + ' 万字），请分几份再翻');
     const c = aiCfg();
     const out = [];
+    let failN = 0;
     for(let i = 0; i < chunks.length; i++){
       say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' …');
-      const r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
-        { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' },
-        { role: 'user', content: chunks[i].t }
-      ]});
-      if(!(r && r.ok)) throw new Error((r && r.error) || '翻译失败');
+      let r = null;
+      for(let att = 0; att < 3 && !(r && r.ok); att++){
+        if(att) await new Promise(res => setTimeout(res, 1200 * att));
+        try{
+          r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
+            { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' },
+            { role: 'user', content: chunks[i].t }
+          ]});
+        }catch(e){ r = { ok: false, error: String((e && e.message) || e) }; }
+      }
+      if(!(r && r.ok)){
+        failN++;
+        out.push({ p: chunks[i].p, t: '（本段翻译失败：' + ((r && r.error) || '未知原因') + '）' });
+        if(failN >= 4) throw new Error('连续 4 段翻译失败：' + ((r && r.error) || ''));
+        continue;
+      }
       out.push({ p: chunks[i].p, t: String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '') });
     }
     say('生成译文 PDF…');
@@ -1095,6 +1134,7 @@ async function pdfFullTranslate(w){
       try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
     } else say('没存成：' + ((r2 && r2.error) || '未知原因'));
   }catch(e){ say('全文翻译没成：' + ((e && e.message) || e)); }
+  finally { try { w._trBusy = 0; } catch(_) {} }
 }
 function oaPdfName(w){
   const a0 = (w.au && w.au[0] && w.au[0][1]) || '';
@@ -1687,7 +1727,12 @@ function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA
 async function oaGet(path){
   const k = oaKey();
   const u = OA_BASE + path + (k ? ((path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(k)) : '');
-  const r = await fetch(u);
+  const _ac = new AbortController();
+  const _tm = setTimeout(() => { try { _ac.abort(); } catch(_) {} }, 20000);
+  let r;
+  try { r = await fetch(u, { signal: _ac.signal }); }
+  catch(e){ throw new Error(e && e.name === 'AbortError' ? '请求超时（20 秒）' : '网络错误'); }
+  finally { clearTimeout(_tm); }
   if(!r.ok){
     let t = ''; try{ t = await r.text(); }catch(e){}
     if(r.status === 403 && t.indexOf('key_not_activated') >= 0) throw new Error('key 还没激活，去邮箱点一下确认链接');
