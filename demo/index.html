@@ -1381,24 +1381,28 @@ function ensureAbsLoaded(w){
     if(state.sel === w.i) renderDetail();
   });
 }
+function _addShardWorks(fid){
+  const sh = window.YM_SHARDS && YM_SHARDS[fid];
+  if(!sh || !sh.works) return 0;
+  let add = 0;
+  sh.works.forEach(w => { if(!byId.has(w.i)){ byId.set(w.i, w); WORKS.push(w); add++;
+    (w.au||[]).forEach(([aid])=>{ if(!aid) return; if(!authorWorks.has(aid)) authorWorks.set(aid, []); authorWorks.get(aid).push(w.i); }); } });
+  (sh.works||[]).forEach(w=>{ if(w.y){ minY=Math.min(minY,w.y); maxY=Math.max(maxY,w.y); } });
+  loadedFids.add(fid);
+  updateCountLabels();
+  return add;
+}
 function loadShard(fid){
-  if(window.YM_SHARDS && YM_SHARDS[fid] && YM_SHARDS[fid].works) return Promise.resolve(0);
+  // 脚本已在内存(YM_SHARDS 里有)但分片被 pruneFields 卸掉过 → 直接把文献补回 WORKS
+  if(window.YM_SHARDS && YM_SHARDS[fid] && YM_SHARDS[fid].works){
+    if(!loadedFids.has(fid)) _addShardWorks(fid);
+    return Promise.resolve(0);
+  }
   if(_shardP[fid]) return _shardP[fid];
   _shardP[fid] = new Promise((res, rej) => {
     const s = document.createElement('script');
     s.src = 'data/f_' + fid + '.js';
-    s.onload = () => {
-      const sh = window.YM_SHARDS && YM_SHARDS[fid];
-      let add = 0;
-      if(sh && sh.works){
-        sh.works.forEach(w => { if(!byId.has(w.i)){ byId.set(w.i, w); WORKS.push(w); add++;
-          (w.au||[]).forEach(([aid])=>{ if(!aid) return; if(!authorWorks.has(aid)) authorWorks.set(aid, []); authorWorks.get(aid).push(w.i); }); } });
-        (sh.works||[]).forEach(w=>{ if(w.y){ minY=Math.min(minY,w.y); maxY=Math.max(maxY,w.y); } });
-      }
-      loadedFids.add(fid);
-      updateCountLabels();
-      res(add);
-    };
+    s.onload = () => { res(_addShardWorks(fid)); };
     s.onerror = () => rej(new Error('shard load fail: ' + fid));
     document.head.appendChild(s);
   });
