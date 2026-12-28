@@ -7,8 +7,8 @@
 <link rel="icon" href="icon.png"/>
 <style>
 :root{
-  --bg:#f5f5f5; --panel:#fff; --line:#e6e6e8; --text:#222; --muted:#8a8a8f;
-  --accent:#C20C0C; --soft:#fbeceb; --hover:#f2f2f4;
+  --bg:#f6f9fd; --panel:#fff; --line:#dbe4f0; --text:#1a1d26; --muted:#6b7280;
+  --accent:#1F6FD0; --accent2:#C81E1E; --soft:#e8f0fb; --hover:#eef3fa;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -26,7 +26,7 @@ body{margin:0;font:13px/1.55 "Times New Roman","SimSun","宋体",serif;
 .searchwrap{position:relative;flex:1;max-width:520px;margin:0 auto}
 #q{width:100%;height:32px;border:1px solid var(--line);border-radius:9px;padding:0 12px;
   background:#f5f6fa;font:inherit;color:var(--text);outline:none}
-#q:focus{background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px #6c5ce71a}
+#q:focus{background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px #1F6FD022}
 #qres{position:absolute;top:36px;left:0;right:0;background:#fff;border:1px solid var(--line);
   border-radius:10px;box-shadow:0 12px 32px #1c20301c;max-height:340px;overflow:auto;display:none;z-index:40}
 #qres .qi{padding:8px 12px;cursor:pointer;border-bottom:1px solid #f2f3f8}
@@ -75,7 +75,7 @@ main{flex:1;display:flex;min-height:0}
   border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:12px;flex-wrap:wrap;z-index:5}
 #legend .lg{display:flex;align-items:center;gap:5px;font-size:11px;color:#5c6480}
 #legend .lg i{width:10px;height:3px;border-radius:2px;display:inline-block}
-#hint{position:absolute;right:16px;bottom:14px;font-size:11px;color:#a3a9bd;z-index:5}
+#hint{position:absolute;right:16px;bottom:48px;font-size:11px;color:#a3a9bd;z-index:5}
 #tip{position:fixed;pointer-events:none;background:#1c2030;color:#fff;font-size:11.5px;
   padding:6px 9px;border-radius:7px;max-width:400px;z-index:99;display:none;box-shadow:0 8px 24px #0003}
 #listview{position:absolute;inset:0;overflow:auto;padding:48px 18px 18px;display:none}
@@ -283,7 +283,8 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <div id="legend">
         <div class="lg"><i style="background:#c9cde0"></i>文本相似</div>
         <div class="lg"><i style="background:#f0a640"></i>引用关系</div>
-        <div class="lg" style="color:#a3a9bd">节点大小＝被引次数 · 颜色区分文献</div>
+        <div class="lg" style="color:#a3a9bd">节点大小＝被引次数 · 颜色＝热力（时间×被引）</div>
+        <div class="lg"><span style="color:#a3a9bd">热力 0</span><i style="width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#BBD6F5,#1F6FD0,#C81E1E)"></i><span style="color:#a3a9bd">1</span></div>
       </div>
       <div id="hint">点击节点看详情 · 右侧列表可把论文加进图谱 · 滚轮缩放 · 拖拽移动</div>
       <div id="tip"></div>
@@ -490,9 +491,29 @@ function addToGraph(id){
   return true;
 }
 
+function heatColor(tv){
+  tv = Math.max(0, Math.min(1, tv));
+  const c1 = [187,214,245], c2 = [31,111,208], c3 = [200,30,30];
+  const lerp = (a,b,k) => a.map((v,i) => Math.round(v + (b[i]-v)*k));
+  const c = tv < 0.5 ? lerp(c1,c2,tv/0.5) : lerp(c2,c3,(tv-0.5)/0.5);
+  return 'rgb(' + c.join(',') + ')';
+}
+function heatCalc(ws){
+  let y0 = 9999, y1 = 0, cm = 1;
+  for(const w of ws){ const y = w.y || 0; if(y > 0){ if(y < y0) y0 = y; if(y > y1) y1 = y; } if((w.c || 0) > cm) cm = w.c; }
+  if(y0 > y1){ y0 = 2000; y1 = 2026; }
+  const lc = Math.log(1 + cm);
+  return w => {
+    const y = w.y || 0;
+    const yn = y > 0 ? (y - y0) / Math.max(1, y1 - y0) : 0.25;
+    const cn = Math.log(1 + (w.c || 0)) / lc;
+    return Math.round(Math.max(0, Math.min(1, 0.6*yn + 0.4*cn)) * 100) / 100;
+  };
+}
 function rebuildGraph(){
   const ids = [...state.graphIds];
-  const nodes = ids.map(id => { const w = byId.get(id); return {id, w, r: 4 + Math.min(13, Math.log10((w.c||0)+1)*4.2)}; });
+  const hf = heatCalc(ids.map(id => byId.get(id)));
+  const nodes = ids.map(id => { const w = byId.get(id); const ht = hf(w); return {id, w, heat: ht, r: 4 + Math.min(13, Math.log10((w.c||0)+1)*4.2)}; });
   const idx = new Map(nodes.map((n,i)=>[n.id,i]));
   const links = [];
   const seen = new Set();
@@ -528,8 +549,8 @@ function rebuildGraph(){
     const c = document.createElementNS(NS,'circle');
     let hsh = 0; const sid = String(n.id || '');
     for(let hi=0; hi<sid.length; hi++) hsh = (hsh*31 + sid.charCodeAt(hi)) >>> 0;
-    const NODE_COLS = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
-    c.setAttribute('r', n.r); c.setAttribute('fill', NODE_COLS[hsh % NODE_COLS.length]);
+    const NODE_COLS = ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'];
+    c.setAttribute('r', n.r); c.setAttribute('fill', heatColor(n.heat));
     c.setAttribute('stroke','none');
     g.appendChild(c);
     const t = document.createElementNS(NS,'text');
@@ -538,6 +559,11 @@ function rebuildGraph(){
     t.setAttribute('text-anchor','middle'); t.setAttribute('dy', -n.r - 4);
     t.setAttribute('opacity', .88);
     g.appendChild(t);
+    const th = document.createElementNS(NS,'text');
+    th.textContent = '热 ' + n.heat.toFixed(2);
+    th.setAttribute('font-size', 9.5); th.setAttribute('fill', '#6b7280'); th.setAttribute('text-anchor','middle');
+    th.setAttribute('dy', n.r + 11);
+    g.appendChild(th);
     g.dataset.id = n.id;
     nodeG.appendChild(g);
     return g;
@@ -874,6 +900,13 @@ function accPut(u){ const a = accAll(); a[u.email] = u; localStorage.setItem(ACC
 function hexBuf(hh){ const a = new Uint8Array(hh.length/2); for(let i=0;i<a.length;i++) a[i] = parseInt(hh.substr(i*2,2),16); return a; }
 function bufHex(b){ return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
 async function pwHash(pw, saltHex){
+  // 原生 C 核心（Windows BCrypt PBKDF2-HMAC-SHA256，120000 轮）
+  if(window.ymAuth && window.ymAuth.hash){
+    const salt = saltHex || bufHex(crypto.getRandomValues(new Uint8Array(16)));
+    const r = await window.ymAuth.hash({pw, salt});
+    if(r && r.ok) return {salt, hash: r.hash};
+    throw new Error('原生认证核心出错：' + ((r && r.error) || 'unknown'));
+  }
   const salt = saltHex ? hexBuf(saltHex) : crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt, iterations:120000, hash:'SHA-256'}, key, 256);
@@ -1069,6 +1102,23 @@ function fmHeadSync(){
 }
 let fmAnim = null;
 function stopFmAnim(){ if(fmAnim){ cancelAnimationFrame(fmAnim); fmAnim = null; } }
+function ballDraggable(svg, gg, tap){
+  let active = false, sx = 0, sy = 0, moved = false;
+  const toV = ev => {
+    const r = svg.getBoundingClientRect();
+    const vb = (svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) ? svg.viewBox.baseVal : {width: r.width || 1, height: r.height || 1};
+    return { x: (ev.clientX - r.left) * vb.width / (r.width || 1), y: (ev.clientY - r.top) * vb.height / (r.height || 1) };
+  };
+  gg.addEventListener('mousedown', ev => { active = true; moved = false; const p = toV(ev); sx = p.x; sy = p.y; ev.stopPropagation(); ev.preventDefault(); });
+  window.addEventListener('mousemove', ev => {
+    if(!active) return;
+    const p = toV(ev), dx = p.x - sx, dy = p.y - sy;
+    if(!moved && Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    if(moved) gg.setAttribute('transform', 'translate(' + dx + ',' + dy + ')');
+  });
+  window.addEventListener('mouseup', () => { if(active){ active = false; if(moved) gg.__dragged = true; } });
+  gg.onclick = ev => { if(gg.__dragged){ gg.__dragged = false; return; } if(tap) tap(ev); };
+}
 function drawFieldMap(){
   stopFmAnim();
   fmHeadSync();
@@ -1121,7 +1171,7 @@ function drawFieldMap(){
       }
     }
   }
-  const PAL = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
+  const PAL = ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'];
   const defs = ns('defs');
   PAL.forEach((col, i) => {
     const rg = ns('radialGradient');
@@ -1153,11 +1203,11 @@ function drawFieldMap(){
     t2.setAttribute('font-size', 11.5); t2.setAttribute('fill', '#5f6884');
     t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#ffffff'); t2.setAttribute('stroke-width', '3');
     gg.appendChild(t2);
-    gg.onclick = () => {
+    ballDraggable(svgMap, gg, () => {
       if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); }
       else if(it.kind === 'sub'){ enterFieldSub(it.fid, it.sf); }
       else { enterJournal(it.jname, it.fmap); }
-    };
+    });
     it.el = gg;
     g.appendChild(gg);
   }
@@ -1181,13 +1231,13 @@ function drawFieldMap(){
       }
       const gg = ns('g'); gg.setAttribute('class', 'xball');
       const cc = ns('circle'); cc.setAttribute('cx', bx); cc.setAttribute('cy', by); cc.setAttribute('r', r);
-      cc.setAttribute('fill', PAL[(parseInt(c.a,10) + parseInt(c.b,10)) % 12]); cc.setAttribute('fill-opacity', .8); gg.appendChild(cc);
+      cc.setAttribute('fill', '#C81E1E'); cc.setAttribute('fill-opacity', .78); gg.appendChild(cc);
       const tt = ns('text'); tt.textContent = lbl;
       tt.setAttribute('x', bx); tt.setAttribute('y', by + r + 14); tt.setAttribute('text-anchor', 'middle');
       tt.setAttribute('font-size', 11.5); tt.setAttribute('fill', '#2a3352'); tt.setAttribute('font-weight', '600');
       tt.setAttribute('paint-order', 'stroke'); tt.setAttribute('stroke', '#ffffff'); tt.setAttribute('stroke-width', '4');
       gg.appendChild(tt);
-      gg.onclick = () => enterFieldPair(c.a, c.b);
+      ballDraggable(svgMap, gg, () => enterFieldPair(c.a, c.b));
       xballs.push({el: gg, A, B, bx: bx, by: by});
       xplaced.push({x: bx, y: by, R: Rx});
       g.appendChild(gg);
@@ -1397,7 +1447,14 @@ let libSel = null;
 function libKey(){ const em = (state.user && state.user.email) || 'anon'; return LIB_KEY_PRE + em; }
 function loadLibs(){
   let arr = null;
-  try{ arr = JSON.parse(localStorage.getItem(libKey()) || 'null'); }catch(e){ arr = null; }
+  try{
+    let raw = localStorage.getItem(libKey());
+    if(raw && raw.indexOf('ENC:') === 0 && window.ymAuth && window.ymAuth.open){
+      raw = window.ymAuth.open(raw.slice(4));
+      if(!raw) raw = null;
+    }
+    arr = JSON.parse(raw || 'null');
+  }catch(e){ arr = null; }
   if(!arr){
     try{ const old = JSON.parse(localStorage.getItem(LIB_KEY_OLD) || '[]'); if(Array.isArray(old) && old.length) arr = old; }catch(e){}
   }
@@ -1405,7 +1462,16 @@ function loadLibs(){
   if(!libSel || !LIBS.some(x => x.id === libSel)) libSel = LIBS.length ? LIBS[0].id : null;
 }
 loadLibs();
-function saveLibs(){ try{ localStorage.setItem(libKey(), JSON.stringify(LIBS)); }catch(e){ console.log('save libs fail', e); } }
+function saveLibs(){
+  try{
+    const js = JSON.stringify(LIBS);
+    if(window.ymAuth && window.ymAuth.seal){
+      const enc = window.ymAuth.seal(js);
+      if(enc){ localStorage.setItem(libKey(), 'ENC:' + enc); return; }
+    }
+    localStorage.setItem(libKey(), js);
+  }catch(e){ console.log('save libs fail', e); }
+}
 function libById(id){ return LIBS.find(x => x.id === id); }
 function libCreate(name){ const L = {id:'lib' + Date.now().toString(36), name:(name || '未命名文库').slice(0,60), works:[], created:Date.now()}; LIBS.push(L); libSel = L.id; saveLibs(); return L; }
 function libAddWork(L, w){ if(L.works.some(x => x.i === w.i)) return false; L.works.push(w); saveLibs(); return true; }
@@ -1465,6 +1531,7 @@ function renderLibMain(){
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
   box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
+  computeLibSims(L);
   drawLibMap(L);
 }
 function drawLibMap(L){
@@ -1477,14 +1544,16 @@ function drawLibMap(L){
   const NSX = 'http://www.w3.org/2000/svg';
   const ns = x => document.createElementNS(NSX, x);
   if(!L.works.length) return;
-  const PAL = ['#6FA8DC','#7BC8A4','#F2B56B','#E88B8B','#A58BE0','#8CC152','#5FB8C8','#D98BB8','#C4A65D','#7E96D8','#9ACCB2','#D58E6B'];
+  const PAL = ['#5E9BDD','#7FB1E6','#9CC3EE','#3F86D2','#BBD6F5','#2E74C4','#8FC3EE','#6FA8DC','#A6D2F2','#4E96DF','#C7DDF7','#1F6FD0'];
   const ws = L.works.slice(0, 80);
   const maxC = Math.max.apply(null, ws.map(w=>w.c||0));
+  const lhf = heatCalc(ws);
   const items = ws.map(w => {
     const c = w.c || 0;
     const r = ws.length === 1 ? 64 : (20 + 24 * Math.sqrt((c + 1) / (maxC + 1)));
     const label = (w.t || '未命名').slice(0, 24);
-    return {w, r, label, R: Math.max(r + 26, _tw(label, 12.5) / 2 + 12)};
+    const ht = lhf(w);
+    return {w, r, label, ht, R: Math.max(r + 26, _tw(label, 12.5) / 2 + 12)};
   });
   items.sort((a,b)=>b.R - a.R);
   const cx = W/2, cy = H/2, placed = [];
@@ -1503,22 +1572,39 @@ function drawLibMap(L){
       }
     }
   }
+  // 文献之间的联系：相似度（与图视图同一套 s 列表）
+  const pmap = new Map(placed.map(it => [it.w.i, it]));
+  const eG = ns('g'); eG.setAttribute('opacity', '.6');
+  const seenE = new Set();
+  placed.forEach(it => {
+    (it.w.s || []).forEach(pair => {
+      const j = pmap.get(pair[0]); if(!j) return;
+      const k = [it.w.i, pair[0]].sort().join('|'); if(seenE.has(k)) return; seenE.add(k);
+      const ln = ns('line');
+      ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y);
+      ln.setAttribute('x2', j.x); ln.setAttribute('y2', j.y);
+      ln.setAttribute('stroke', '#8FAFD6');
+      ln.setAttribute('stroke-width', Math.max(0.8, (pair[1] || 0) * 3));
+      eG.appendChild(ln);
+    });
+  });
+  svg.appendChild(eG);
   placed.forEach((it, i) => {
     const gg = ns('g'); gg.setAttribute('class', 'lvb');
     const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
-    c.setAttribute('fill', PAL[i % PAL.length]); c.setAttribute('fill-opacity', .92); c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', 2.5);
+    c.setAttribute('fill', heatColor(it.ht)); c.setAttribute('fill-opacity', .92); c.setAttribute('stroke', 'none');
     gg.appendChild(c);
     const t1 = ns('text'); t1.textContent = it.label;
     t1.setAttribute('x', it.x); t1.setAttribute('y', it.y + it.r + 15); t1.setAttribute('text-anchor', 'middle');
     t1.setAttribute('font-size', 12.5); t1.setAttribute('font-weight', '600'); t1.setAttribute('fill', '#1c2030');
     t1.setAttribute('paint-order', 'stroke'); t1.setAttribute('stroke', '#fff'); t1.setAttribute('stroke-width', '4');
     gg.appendChild(t1);
-    const t2 = ns('text'); t2.textContent = (it.w.y || '—') + (it.w.c ? ' · 被引 ' + fmtC(it.w.c) : '');
+    const t2 = ns('text'); t2.textContent = (it.w.y || '—') + (it.w.c ? ' · 被引 ' + fmtC(it.w.c) : '') + ' · 热 ' + it.ht.toFixed(2);
     t2.setAttribute('x', it.x); t2.setAttribute('y', it.y + it.r + 30); t2.setAttribute('text-anchor', 'middle');
     t2.setAttribute('font-size', 10.5); t2.setAttribute('fill', '#5f6884');
     t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#fff'); t2.setAttribute('stroke-width', '3');
     gg.appendChild(t2);
-    gg.onclick = () => openLibGraph(L.id, it.w.i);
+    ballDraggable(svg, gg, () => openLibGraph(L.id, it.w.i));
     svg.appendChild(gg);
   });
 }

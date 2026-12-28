@@ -1,5 +1,7 @@
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const oauth = require('./oauth');
+const { spawnSync } = require('child_process');
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
@@ -92,6 +94,44 @@ ipcMain.handle('oauth:github_device_poll', async (_e, { clientId, deviceCode }) 
   catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 ipcMain.handle('oauth:open', (_e, url) => { _open(url); return true; });
+
+
+// ---------- 原生认证核心：C (PBKDF2) + Fortran (RC4 加密流) ----------
+function nativeExe(){
+  let p = path.join(__dirname, 'native', 'ym_auth.exe');
+  if (p.indexOf('app.asar') >= 0) p = p.replace('app.asar', 'app.asar.unpacked');
+  return p;
+}
+function runNative(args){
+  const r = spawnSync(nativeExe(), args, { encoding: 'utf8', timeout: 20000, windowsHide: true });
+  return { code: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
+}
+let _devKey = null;
+function devKey(){
+  if (_devKey) return _devKey;
+  const f = path.join(app.getPath('userData'), 'ykey.txt');
+  try { const k = fs.readFileSync(f, 'utf8').trim(); if (k.length >= 16) { _devKey = k; return k; } } catch (e) {}
+  _devKey = crypto.randomBytes(16).toString('hex');
+  try { fs.writeFileSync(f, _devKey); } catch (e) {}
+  return _devKey;
+}
+ipcMain.handle('auth:hash', (_e, { pw, salt }) => {
+  const r = runNative(['hash', String(pw || ''), String(salt || ''), '120000']);
+  if (r.code !== 0) return { ok: false, error: r.err || ('exit ' + r.code) };
+  return { ok: true, hash: r.out };
+});
+ipcMain.handle('auth:verify', (_e, { pw, salt, hash }) => {
+  const r = runNative(['verify', String(pw || ''), String(salt || ''), String(hash || ''), '120000']);
+  return { ok: r.code === 0 };
+});
+ipcMain.on('auth:seal', (e, txt) => {
+  const r = runNative(['seal', String(txt == null ? '' : txt), devKey()]);
+  e.returnValue = r.code === 0 ? r.out : '';
+});
+ipcMain.on('auth:open', (e, hex) => {
+  const r = runNative(['open', String(hex || ''), devKey()]);
+  e.returnValue = r.code === 0 ? r.out : '';
+});
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);

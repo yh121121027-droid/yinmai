@@ -28,7 +28,8 @@
       "lib/**/*",
       "icon.png",
       "icon.ico",
-      "package.json"
+      "package.json",
+      "native/**"
     ],
     "win": {
       "icon": "icon.ico",
@@ -53,7 +54,10 @@
       "createStartMenuShortcut": true,
       "shortcutName": "引脉",
       "artifactName": "yinmai-${version}-setup.exe"
-    }
+    },
+    "asarUnpack": [
+      "native/**"
+    ]
   },
   "dependencies": {
     "jszip": "^3.10.2",

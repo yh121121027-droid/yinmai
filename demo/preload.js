@@ -1,4 +1,4 @@
-// preload.js —— 只暴露 OAuth 需要的几个通道
+// preload.js —— 只暴露 OAuth 与原生认证核心需要的那几个通道
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('ymOAuth', {
@@ -7,4 +7,11 @@ contextBridge.exposeInMainWorld('ymOAuth', {
   ghDeviceStart: (p) => ipcRenderer.invoke('oauth:github_device_start', p),
   ghDevicePoll: (p) => ipcRenderer.invoke('oauth:github_device_poll', p),
   open: (url) => ipcRenderer.invoke('oauth:open', url),
+});
+
+contextBridge.exposeInMainWorld('ymAuth', {
+  hash: (p) => ipcRenderer.invoke('auth:hash', p),
+  verify: (p) => ipcRenderer.invoke('auth:verify', p),
+  seal: (s) => ipcRenderer.sendSync('auth:seal', s),
+  open: (s) => ipcRenderer.sendSync('auth:open', s),
 });
