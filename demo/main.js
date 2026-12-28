@@ -230,11 +230,15 @@ ipcMain.handle('file:fetchbytes', async (_e, url) => {
 ipcMain.handle('ai:chat', async (_e, payload) => {
   try {
     const p = payload || {};
-    const base = String(p.base || '').replace(/\/+$/, '');
+    let base = String(p.base || '').replace(/\/+$/, '');
     if (!/^https?:\/\//i.test(base)) return { ok: false, error: 'Base URL 要以 http(s):// 开头' };
-    const r = await net.fetch(base + '/chat/completions', {
+    // 免 key providers / 完整端点也能用：已经是 /chat/completions 或 /openai 结尾就不再拼
+    if (!/\/chat\/completions$/.test(base) && !/\/openai$/.test(base)) base += '/chat/completions';
+    const _hdrs = { 'Content-Type': 'application/json' };
+    if (p.key) _hdrs['Authorization'] = 'Bearer ' + String(p.key);
+    const r = await net.fetch(base, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + String(p.key || '') },
+      headers: _hdrs,
       body: JSON.stringify({ model: p.model, messages: p.messages || [], temperature: typeof p.temperature === 'number' ? p.temperature : 0.2, stream: false })
     });
     const t = await r.text();

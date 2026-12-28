@@ -33,7 +33,7 @@
 - 联网下载自动存本地：领域拉取、搜索命中、补取的摘要都写进 `userData/oa_cache.json`（上限 4000 篇，最旧淘汰）；下次进同一领域先合并本地缓存（之前下过的也留着），断网/额度用完时用缓存兜底；「Key」对话框里显示已缓存篇数，可一键清缓存
 - 免费全文下载：详情页有开放获取 PDF 时出现「全文 PDF（开放获取）」和「⬇ 免费下载到本地」按钮，存到 `下载\引脉文献\年份 - 作者 - 标题.pdf`，下完可直接「打开文件夹」；返回网页/非 PDF 会被识破并提示
 - 左侧 PDF 预览：选中论文（OpenAlex 论文，且本地已下载或有开放获取链接）时，左栏展开「PDF 预览」，用 pdf.js 逐页渲染整个文件、可滚动；非论文（如文库导入的其他文档）不触发预览
-- AI 翻译：顶栏「AI」配 OpenAI 兼容接口（Base URL / 模型 / Key，例 https://api.deepseek.com + deepseek-chat）；摘要区「AI 翻译」按钮把标题+摘要译成中文，译文盒中文宋体、英文数字 Times New Roman；译文随缓存保存
+- AI 翻译：默认自动绑定免费接口 Pollinations（https://text.pollinations.ai/openai，模型 openai，免 Key，开箱即用）；顶栏「AI」里可换任意 OpenAI 兼容接口（预设：硅基流动免费模型 / 智谱 GLM-4-Flash / OpenRouter :free，Key 可留空），带「测试」按钮；摘要区「AI 翻译」按钮把标题+摘要译成中文，译文盒中文宋体、英文数字 Times New Roman；译文随缓存保存
 - PDF 自动识别题录：论文有 PDF（已下载或开放获取链接）时自动用 pdf.js 提前 10 页文本 + guessPaper 识别标题 / DOI / 作者 / 年份 / 摘要，缺的字段自动补上，详情里显示「PDF 自动识别 → 标题 … DOI … 作者 N 位」；详情页新增「导出参考文献」三条按钮（GB/T 7714 / BibTeX / RIS）
 
 ## 快速开始（Demo）

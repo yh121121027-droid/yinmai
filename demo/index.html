@@ -906,7 +906,11 @@ async function exportOne(w, fmt){
     if(r && r.ok) toast('已导出：' + r.path);
   }catch(e){ toast('导出没成：' + ((e && e.message) || e)); }
 }
-function aiCfg(){ try{ return JSON.parse(localStorage.getItem('ym_ai_cfg') || '{}') || {}; }catch(e){ return {}; } }
+const AI_DEFAULT = { base: 'https://text.pollinations.ai/openai', model: 'openai', key: '' };
+function aiCfg(){
+  try{ const c = JSON.parse(localStorage.getItem('ym_ai_cfg') || 'null'); if(c && c.base && c.model) return c; }catch(e){}
+  return Object.assign({}, AI_DEFAULT);
+}
 let _aiChat = (p) => (window.ymAI && window.ymAI.chat) ? window.ymAI.chat(p) : Promise.resolve({ ok: false, error: '这个版本没带 AI 通道' });
 function aiDlg(){
   let d = document.getElementById('aidlg');
@@ -916,13 +920,20 @@ function aiDlg(){
   d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:125';
   d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px 22px;width:460px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
     + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">AI 翻译 API（OpenAI 兼容）</div>'
-    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">填任一 OpenAI 兼容接口：Base URL 例 https://api.deepseek.com（或 .../v1）、模型名例 deepseek-chat、API Key。摘要右上角「AI 翻译」会调用它翻成中文。</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">已默认绑定免费接口 Pollinations（免 Key，开箱即用）。也可换任何 OpenAI 兼容接口：下面几个免费预设，或填自己的 Base URL / 模型 / Key（Key 可留空）。</div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
+    + '<button class="fmbtn aipre" data-b="https://text.pollinations.ai/openai" data-m="openai">免费·Pollinations</button>'
+    + '<button class="fmbtn aipre" data-b="https://api.siliconflow.cn/v1" data-m="Qwen/Qwen2.5-7B-Instruct">硅基流动免费模型</button>'
+    + '<button class="fmbtn aipre" data-b="https://open.bigmodel.cn/api/paas/v4" data-m="glm-4-flash">智谱GLM-4-Flash</button>'
+    + '<button class="fmbtn aipre" data-b="https://openrouter.ai/api/v1" data-m="meta-llama/llama-3.1-8b-instruct:free">OpenRouter免费</button>'
+    + '</div>'
     + '<input id="aiBase" placeholder="Base URL  https://api.deepseek.com" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<input id="aiModel" placeholder="模型名  deepseek-chat" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<input id="aiKey" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<div id="aiMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px"></div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end">'
     + '<button id="aiClr" class="fmbtn">清空</button>'
+    + '<button id="aiTest" class="fmbtn">测试</button>'
     + '<button id="aiSave" class="fmbtn on">保存</button>'
     + '<button id="aiClose" class="fmbtn">关闭</button></div></div>';
   document.body.appendChild(d);
@@ -932,11 +943,23 @@ function aiDlg(){
   document.getElementById('aiKey').value = c.key || '';
   document.getElementById('aiClose').onclick = () => d.remove();
   document.getElementById('aiClr').onclick = () => { localStorage.removeItem('ym_ai_cfg'); msg('已清空'); };
+  document.querySelectorAll('#aidlg .aipre').forEach(b => b.onclick = () => {
+    document.getElementById('aiBase').value = b.dataset.b;
+    document.getElementById('aiModel').value = b.dataset.m;
+    msg(b.dataset.b.indexOf('pollinations') >= 0 ? '免 Key 预设已填入，直接点「测试」或「保存」' : '预设已填入，去该平台领一个免费 Key 填进第三栏');
+  });
+  document.getElementById('aiTest').onclick = async () => {
+    const b0 = document.getElementById('aiBase').value.trim(), m0 = document.getElementById('aiModel').value.trim(), k0 = document.getElementById('aiKey').value.trim();
+    if(!b0 || !m0){ msg('Base 和模型名要填'); return; }
+    msg('测试中…');
+    const rr = await _aiChat({ base: b0, key: k0, model: m0, messages: [{ role: 'user', content: '回复 OK 两个字母即可' }] });
+    msg((rr && rr.ok) ? ('通了：' + String(rr.text || '').trim().slice(0, 40)) : ('没通：' + ((rr && rr.error) || '未知原因')));
+  };
   document.getElementById('aiSave').onclick = () => {
     const base0 = document.getElementById('aiBase').value.trim();
     const model0 = document.getElementById('aiModel').value.trim();
     const key0 = document.getElementById('aiKey').value.trim();
-    if(!base0 || !model0 || !key0){ msg('三项都要填'); return; }
+    if(!base0 || !model0){ msg('Base 和模型名要填（Key 可以留空）'); return; }
     localStorage.setItem('ym_ai_cfg', JSON.stringify({ base: base0, model: model0, key: key0 }));
     d.remove();
     try{ toast('AI 翻译 API 已保存（' + model0 + '）'); }catch(_){}
@@ -945,7 +968,7 @@ function aiDlg(){
 async function aiTranslate(w){
   if(!w || !w.a) return;
   const c = aiCfg();
-  if(!c.key || !c.base || !c.model){ aiDlg(); return; }
+  if(!c.base || !c.model){ aiDlg(); return; }
   const box = document.getElementById('zhbox');
   if(box) box.textContent = '翻译中…';
   const r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
@@ -953,7 +976,7 @@ async function aiTranslate(w){
     { role: 'user', content: '标题：' + (w.t || '') + '\n\n摘要：' + (w.a || '') }
   ] });
   if(r && r.ok){
-    w.zh = String(r.text || '').trim();
+    w.zh = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
     if(w.oa) oaCachePut(w);
     if(state.sel === w.i) renderDetail();
   } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
