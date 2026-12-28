@@ -1,89 +1,207 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>引脉 · 文献关系图谱 —— 免费开源的论文阅读与翻译桌面软件</title>
-<meta name="description" content="引脉：把 3 亿篇论文连成一张图。领域球图、相似/引用/被引关系、个人文库、免费全文翻译成中文 PDF。开源免费，Windows 桌面端。"/>
+<title>引脉 — 把 3 亿篇论文连成一张图｜开源免费文献桌面软件</title>
+<meta name="description" content="引脉：把 3 亿篇论文连成一张图。领域球图、相似/引用/被引关系、个人文库、免费全文翻译成中文 PDF。开源免费（AGPL-3.0），Windows 桌面端。"/>
 <style>
-  :root{ --bg:#f6f9fd; --panel:#ffffff; --line:#dbe4f0; --text:#1a1d26; --muted:#6b7280; --accent:#1F6FD0; --accent2:#C81E1E; --soft:#e8f0fb; }
+  :root{
+    --bg:#ffffff; --bg2:#fafafa; --fg:#171717; --muted:#737373; --faint:#a3a3a3;
+    --line:#e5e5e5; --line2:#d4d4d4; --card:#fafafa; --accent:#171717; --accent-fg:#fafafa;
+    --soft:#f5f5f5; --ok:#16a34a; --warn:#b45309;
+    --mono:ui-monospace,"JetBrains Mono","Cascadia Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  html[data-theme="dark"]{
+    --bg:#121212; --bg2:#161616; --fg:#ebebeb; --muted:#a3a3a3; --faint:#737373;
+    --line:#2a2a2a; --line2:#3a3a3a; --card:#191919; --accent:#fafafa; --accent-fg:#171717;
+    --soft:#1e1e1e; --ok:#4ade80; --warn:#fbbf24;
+  }
   *{ box-sizing:border-box; }
-  body{ margin:0; font-family:"Times New Roman","SimSun","宋体",serif; background:var(--bg); color:var(--text); line-height:1.7; }
-  header{ background:linear-gradient(180deg,#eaf2fc,#f6f9fd); border-bottom:1px solid var(--line); }
-  .wrap{ max-width:1080px; margin:0 auto; padding:0 22px; }
-  .top{ display:flex; align-items:center; gap:12px; padding:16px 0; }
-  .top img{ width:38px; height:38px; border-radius:10px; }
-  .top b{ font-size:19px; letter-spacing:1px; }
-  .top span{ color:var(--muted); font-size:13px; margin-left:auto; }
-  .hero{ padding:46px 0 54px; }
-  .hero h1{ font-family:"SimSun","宋体",serif; font-size:38px; line-height:1.35; margin:0 0 14px; }
-  .hero h1 em{ color:var(--accent); font-style:normal; }
-  .hero p{ font-size:16px; color:#3c4360; max-width:720px; margin:0 0 26px; }
-  .btn{ display:inline-block; background:var(--accent); color:#fff; text-decoration:none; padding:13px 26px; border-radius:10px; font-size:16px; font-weight:700; box-shadow:0 8px 22px #1F6FD033; }
-  .btn:hover{ filter:brightness(1.06); }
-  .btn.ghost{ background:transparent; color:var(--accent); box-shadow:none; border:1px solid var(--accent); margin-left:10px; font-weight:400; }
-  .meta{ margin-top:12px; font-size:12.5px; color:var(--muted); }
-  section{ padding:42px 0; }
-  h2{ font-size:22px; margin:0 0 18px; }
-  .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:16px; }
-  .card{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
-  .card h3{ margin:0 0 8px; font-size:16px; color:var(--accent); }
-  .card p{ margin:0; font-size:13.5px; color:#3c4360; }
-  .steps{ counter-reset:s; display:grid; gap:12px; }
-  .step{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px 14px 52px; position:relative; font-size:14px; }
-  .step:before{ counter-increment:s; content:counter(s); position:absolute; left:16px; top:13px; width:24px; height:24px; border-radius:50%; background:var(--soft); color:var(--accent); font-weight:700; text-align:center; line-height:24px; font-size:13px; }
-  footer{ border-top:1px solid var(--line); padding:22px 0 40px; color:var(--muted); font-size:12.5px; }
-  footer a{ color:var(--accent); }
-  .tag{ display:inline-block; font-size:11.5px; color:var(--accent2); border:1px solid #f0c9c9; background:#fdf3f3; border-radius:99px; padding:1px 10px; margin-left:8px; vertical-align:middle; }
+  html{ scroll-behavior:smooth; }
+  body{ margin:0; background:var(--bg); color:var(--fg); font-family:var(--sans); font-size:15px; line-height:1.7; -webkit-font-smoothing:antialiased; }
+  a{ color:inherit; }
+  code,kbd,pre,.mono{ font-family:var(--mono); }
+  .wrap{ max-width:1120px; margin:0 auto; padding:0 24px; }
+
+  /* 顶栏 */
+  .nav{ position:sticky; top:0; z-index:20; background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  .nav .wrap{ height:56px; display:flex; align-items:center; gap:10px; }
+  .brand{ display:flex; align-items:center; gap:10px; text-decoration:none; font-weight:700; letter-spacing:-.01em; }
+  .brand img{ width:26px; height:26px; border-radius:7px; }
+  .brand small{ font-family:var(--mono); font-weight:400; font-size:11px; color:var(--muted); padding-left:8px; border-left:1px solid var(--line); letter-spacing:.02em; }
+  .nav .links{ margin-left:auto; display:flex; align-items:center; gap:4px; }
+  .nav a.nl, .nav button.nl{ background:none; border:0; cursor:pointer; color:var(--muted); text-decoration:none; font-size:13px; padding:6px 10px; border-radius:7px; font-family:var(--sans); }
+  .nav a.nl:hover, .nav button.nl:hover{ background:var(--soft); color:var(--fg); }
+  .nav .gh{ border:1px solid var(--line); color:var(--fg); padding:5px 12px; border-radius:8px; font-size:13px; text-decoration:none; margin-left:6px; }
+  .nav .gh:hover{ border-color:var(--line2); background:var(--soft); }
+
+  /* Hero */
+  .hero{ position:relative; border-bottom:1px solid var(--line); overflow:hidden;
+    background-image:radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0); background-size:24px 24px; background-position:center top; }
+  .hero .fade{ position:absolute; inset:0; background:radial-gradient(ellipse at 50% 0%, transparent 0%, var(--bg) 72%); pointer-events:none; }
+  .hero .wrap{ position:relative; padding:76px 24px 64px; }
+  .kicker{ display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); border:1px solid var(--line); background:var(--bg); border-radius:99px; padding:4px 12px; }
+  .kicker i{ width:6px; height:6px; border-radius:50%; background:var(--ok); display:inline-block; }
+  h1{ font-size:clamp(32px,6vw,60px); line-height:1.08; letter-spacing:-.035em; margin:22px 0 16px; max-width: 18ch; font-weight:750; }
+  h1 span{ color:var(--muted); }
+  .lead{ color:var(--muted); max-width:66ch; font-size:16.5px; margin:0 0 28px; }
+  .lead b{ color:var(--fg); font-weight:600; }
+  .cta{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .btn{ display:inline-flex; align-items:center; gap:8px; text-decoration:none; font-size:14px; font-weight:600; padding:10px 18px; border-radius:9px; background:var(--accent); color:var(--accent-fg); border:1px solid var(--accent); transition:transform .12s ease, opacity .12s ease; }
+  .btn:hover{ opacity:.88; }
+  .btn.ghost{ background:var(--bg); color:var(--fg); border:1px solid var(--line2); font-weight:500; }
+  .btn.ghost:hover{ background:var(--soft); opacity:1; }
+  .meta{ margin-top:16px; font-family:var(--mono); font-size:11.5px; color:var(--faint); letter-spacing:.01em; }
+
+  .term{ margin-top:28px; max-width:640px; border:1px solid var(--line); border-radius:10px; background:var(--bg2); display:flex; align-items:stretch; overflow:hidden; }
+  .term .dots{ display:flex; align-items:center; gap:6px; padding:0 12px; border-right:1px solid var(--line); }
+  .term .dots i{ width:9px; height:9px; border-radius:50%; background:var(--line2); }
+  .term code{ flex:1; padding:10px 14px; font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:auto; }
+  .term code b{ color:var(--fg); font-weight:600; }
+  .term button{ border:0; border-left:1px solid var(--line); background:transparent; color:var(--muted); font-family:var(--mono); font-size:11.5px; padding:0 14px; cursor:pointer; }
+  .term button:hover{ background:var(--soft); color:var(--fg); }
+
+  /* 区块 */
+  section{ padding:56px 0 8px; }
+  .shead{ display:flex; align-items:baseline; gap:12px; margin-bottom:22px; }
+  .shead h2{ margin:0; font-size:15px; font-weight:600; letter-spacing:.02em; font-family:var(--mono); text-transform:uppercase; color:var(--fg); }
+  .shead span{ font-family:var(--mono); font-size:11.5px; color:var(--faint); }
+  .shead:after{ content:""; flex:1; height:1px; background:var(--line); }
+
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+  .card{ border:1px solid var(--line); border-radius:12px; padding:18px 20px 16px; background:var(--card); transition:border-color .15s ease, background .15s ease; }
+  .card:hover{ border-color:var(--line2); background:var(--bg); }
+  .card .no{ font-family:var(--mono); font-size:11px; color:var(--faint); display:block; margin-bottom:8px; }
+  .card h3{ margin:0 0 6px; font-size:15px; font-weight:650; letter-spacing:-.01em; color:var(--fg); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .card p{ margin:0; font-size:13.5px; line-height:1.7; color:var(--muted); }
+  .card p b{ color:var(--fg); font-weight:600; }
+  .tag{ font-family:var(--mono); font-size:10.5px; font-weight:500; color:var(--fg); border:1px solid var(--line2); background:var(--bg); border-radius:99px; padding:1px 8px; }
+
+  .steps{ border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .step{ display:grid; grid-template-columns:46px 1fr; gap:14px; padding:16px 20px; background:var(--bg); }
+  .step + .step{ border-top:1px solid var(--line); }
+  .step .n{ font-family:var(--mono); font-size:12px; color:var(--muted); padding-top:2px; }
+  .step .t{ font-size:14px; color:var(--fg); }
+  .step .t b{ font-weight:650; }
+  .step .t small{ display:block; margin-top:4px; color:var(--muted); font-size:12.5px; }
+  .step code{ font-size:12px; background:var(--soft); border:1px solid var(--line); padding:1px 6px; border-radius:5px; }
+
+  footer{ margin-top:64px; border-top:1px solid var(--line); padding:26px 0 44px; }
+  footer .wrap{ display:flex; flex-wrap:wrap; gap:10px 24px; align-items:center; font-family:var(--mono); font-size:11.5px; color:var(--faint); }
+  footer a{ color:var(--muted); text-decoration:none; }
+  footer a:hover{ color:var(--fg); }
+  footer .r{ margin-left:auto; }
+  ::selection{ background:var(--fg); color:var(--bg); }
+  @media (max-width:720px){
+    .brand small{ display:none; }
+    .nav a.nl.hidem{ display:none; }
+    h1{ letter-spacing:-.02em; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap top">
-    <img src="icon.png" alt="引脉"/>
-    <b>引脉</b>
-    <span>文献关系图谱 · 开源免费 · Windows</span>
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="icon.png" alt="引脉"/>引脉<small>文献关系图谱</small></a>
+    <div class="links">
+      <a class="nl hidem" href="#features">功能</a>
+      <a class="nl hidem" href="#start">三步开始</a>
+      <a class="nl hidem" href="https://github.com/yh121121027-droid/yinmai/releases">更新日志</a>
+      <button class="nl" id="btnTheme" title="切换浅色 / 深色">◐</button>
+      <a class="gh" href="https://github.com/yh121121027-droid/yinmai">GitHub ↗</a>
+    </div>
   </div>
-  <div class="wrap hero">
-    <h1>把 3 亿篇论文，连成<em>一张能走的图</em>。</h1>
-    <p>引脉是一款免费开源的桌面文献工具：领域球图一眼看清学科版图，点开任意一篇就顺着「相似 / 参考文献 / 被引 / 同作者」走；个人文库自动归类；<b>把整篇英文论文免费翻译成中文 PDF</b>，译文放进原文旁边，并自动收进你的「译文」文库。</p>
-    <a class="btn" href="https://github.com/yh121121027-droid/yinmai/releases/latest">⬇ 免费下载（Windows）</a>
-    <a class="btn ghost" href="https://github.com/yh121121027-droid/yinmai">GitHub 源码</a>
-    <div class="meta">AGPL-3.0 开源 · 数据来自 OpenAlex（CC0）· 安装包约 210 MB</div>
+</nav>
+
+<header class="hero">
+  <div class="fade"></div>
+  <div class="wrap">
+    <span class="kicker"><i></i>开源 AGPL-3.0 · Windows 桌面端 · v0.1.0</span>
+    <h1>把 3 亿篇论文，连成<span>一张能走的图。</span></h1>
+    <p class="lead">引脉是一款免费开源的桌面文献工具：领域球图一眼看清学科版图，点开任意一篇就顺着「相似 / 参考文献 / 被引 / 同作者」走；个人文库自动归类；<b>把整篇英文论文免费翻译成中文 PDF</b>，译文放在原文旁边，并自动收进你的「译文」文库。</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/yh121121027-droid/yinmai/releases/latest">⬇ 免费下载 · Windows 安装包</a>
+      <a class="btn ghost" href="https://github.com/yh121121027-droid/yinmai">查看源码 ↗</a>
+    </div>
+    <div class="meta">AGPL-3.0 · 数据来自 OpenAlex（CC0）· 安装包约 210 MB · Windows 10/11 x64</div>
+    <div class="term">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <code><b>yinmai-0.1.0-setup.exe</b> ── 双击安装 · 登录 ORCID / GitHub / 邮箱 · 联网默认开</code>
+      <button id="btnCopy">复制</button>
+    </div>
   </div>
 </header>
 
-<section>
+<section id="features">
   <div class="wrap">
-    <h2>能做什么</h2>
+    <div class="shead"><h2>Features</h2><span>能做什么</span></div>
     <div class="grid">
-      <div class="card"><h3>联网全库 + 本地兜底</h3><p>联网直连 OpenAlex 全量 3 亿篇：领域球图数字、领域/专题列表、搜索都走 API；断网或用完额度自动回退到内置 40 万篇离线数据。</p></div>
-      <div class="card"><h3>双分类：领域 + 期刊</h3><p>27 个领域球 → 细分领域（中英对照）→ 文献；也能按期刊名（在线 200 种 + 本地 300 种）看。</p></div>
-      <div class="card"><h3>关系图谱</h3><p>相似文献、参考文献、被引、同作者、更早/更晚，一键加入图谱；热力上色（时间 × 被引），节点可拖动。</p></div>
-      <div class="card"><h3>我的文库</h3><p>可建多个文库；PDF / ZIP 导入自动识别标题、DOI、作者、年份、摘要；自动按细分领域归类；GB/T 7714 / BibTeX / RIS 一键导出。</p></div>
-      <div class="card"><h3>免费全文翻译<span class="tag">默认绑定免费 AI</span></h3><p>整篇 PDF 逐段翻成中文，排版成 A4 中文 PDF 存到原文件旁的 <b>译文\</b> 子目录，并自动进「我的文库 · 译文」；扫描件可配视觉模型 OCR。</p></div>
-      <div class="card"><h3>左侧整篇 PDF 预览 + 免费下载</h3><p>开放获取全文免费下载到本地，左栏用 pdf.js 逐页预览；没有开放获取的会明确标注并给 DOI 直达。</p></div>
-      <div class="card"><h3>安全与隐私</h3><p>账号与文库全部本地存储（PBKDF2 密码哈希 + RC4 加密落盘）；Electron 安全加固（沙箱、CSP、关闭调试、fuses、asar 完整性）；数据不经过我们的服务器。</p></div>
-      <div class="card"><h3>完全免费</h3><p>个人版全功能免费、代码公开（AGPL-3.0）。AI 翻译默认绑定免费接口，也可以填自己的 OpenAI 兼容 API。</p></div>
+      <div class="card"><span class="no">01</span><h3>联网全库 + 本地兜底</h3><p>联网直连 OpenAlex 全量 3 亿篇：领域球图数字、领域/专题列表、搜索都走 API；断网或用完额度自动回退到内置 40 万篇离线数据。</p></div>
+      <div class="card"><span class="no">02</span><h3>双分类：领域 + 期刊</h3><p>27 个领域球 → 细分领域（中英对照）→ 文献；也能按期刊名（在线 200 种 + 本地 300 种）看。</p></div>
+      <div class="card"><span class="no">03</span><h3>关系图谱</h3><p>相似文献、参考文献、被引、同作者、更早/更晚，一键加入图谱；热力上色（时间 × 被引），节点可拖动。</p></div>
+      <div class="card"><span class="no">04</span><h3>我的文库</h3><p>可建多个文库；PDF / ZIP 导入自动识别标题、DOI、作者、年份、摘要；自动按细分领域归类；GB/T 7714 / BibTeX / RIS 一键导出。</p></div>
+      <div class="card"><span class="no">05</span><h3>免费全文翻译 <span class="tag">默认免费 AI</span></h3><p>整篇 PDF 逐段翻成中文，排版成 A4 中文 PDF 存到原文件旁的 <b>译文\</b> 子目录，并自动进「我的文库 · 译文」；扫描件可配视觉模型 OCR。</p></div>
+      <div class="card"><span class="no">06</span><h3>左侧 PDF 预览 + 免费下载</h3><p>开放获取全文免费下载到本地，左栏用 pdf.js 逐页预览；没有开放获取的会明确标注并给 DOI 直达。</p></div>
+      <div class="card"><span class="no">07</span><h3>安全与隐私</h3><p>账号与文库全部本地存储（PBKDF2 密码哈希 + RC4 加密落盘）；Electron 安全加固（沙箱、CSP、关闭调试、fuses、asar 完整性）；数据不经过我们的服务器。</p></div>
+      <div class="card"><span class="no">08</span><h3>完全免费</h3><p>个人版全功能免费、代码公开（AGPL-3.0）。AI 翻译默认绑定免费接口，也可以填自己的 OpenAI 兼容 API。</p></div>
     </div>
   </div>
 </section>
 
-<section>
+<section id="start">
   <div class="wrap">
-    <h2>三步开始</h2>
+    <div class="shead"><h2>Quickstart</h2><span>三步开始</span></div>
     <div class="steps">
-      <div class="step">下载并安装 <b>引脉 Setup</b>（Windows 10/11 x64）。安装包未购买签名证书，SmartScreen 提示「未知发布者」时点「更多信息 → 仍要运行」即可。</div>
-      <div class="step">打开后用 ORCID / GitHub / 邮箱登录（也可直接点「联网」跳领域球图）。要联网请到右上角「Key」用邮箱领一个免费的 OpenAlex API Key（每天 $1 额度）。</div>
-      <div class="step">点开任意论文 → 看左栏 PDF 预览 → 点「🌐 全文翻译成中文 PDF」→ 译文就在原文件旁边的 译文\ 文件夹和「我的文库 · 译文」里。</div>
+      <div class="step"><span class="n">01</span><div class="t"><b>下载并安装 引脉 Setup</b>（Windows 10/11 x64）。<small>安装包未购买签名证书，SmartScreen 提示「未知发布者」时点「更多信息 → 仍要运行」即可。</small></div></div>
+      <div class="step"><span class="n">02</span><div class="t"><b>登录并联网</b>：用 ORCID / GitHub / 邮箱登录（也可直接点「联网」跳领域球图）。<small>要联网请到右上角「Key」用邮箱领一个免费的 OpenAlex API Key（每天 $1 额度），不领也能用共享额度。</small></div></div>
+      <div class="step"><span class="n">03</span><div class="t"><b>点开任意论文 → 看左栏 PDF 预览 → 点「全文翻译成中文 PDF」。</b><small>译文就在原文件旁边的 <code>译文\</code> 文件夹和「我的文库 · 译文」里。</small></div></div>
     </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    引脉 · 文献关系图谱　|　<a href="https://github.com/yh121121027-droid/yinmai">GitHub</a>　|　<a href="https://github.com/yh121121027-droid/yinmai/releases">下载 / 更新日志</a>　|　数据：OpenAlex（CC0）
+    <span>引脉 · 文献关系图谱</span>
+    <a href="https://github.com/yh121121027-droid/yinmai">源码</a>
+    <a href="https://github.com/yh121121027-droid/yinmai/releases">下载 / 更新日志</a>
+    <a href="https://openalex.org">数据：OpenAlex (CC0)</a>
+    <span class="r">AGPL-3.0 · 免费开源</span>
   </div>
 </footer>
+
+<script>
+(function(){
+  var KEY = 'ym_site_theme';
+  function setTheme(t){
+    document.documentElement.setAttribute('data-theme', t);
+    try{ localStorage.setItem(KEY, t); }catch(e){}
+  }
+  var saved = null;
+  try{ saved = localStorage.getItem(KEY); }catch(e){}
+  if(!saved){
+    try{ saved = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }catch(e){ saved = 'light'; }
+  }
+  setTheme(saved);
+  var b = document.getElementById('btnTheme');
+  if(b) b.onclick = function(){
+    setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  };
+  var c = document.getElementById('btnCopy');
+  if(c) c.onclick = function(){
+    var txt = 'https://github.com/yh121121027-droid/yinmai/releases/latest';
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(function(){ c.textContent = '已复制'; setTimeout(function(){ c.textContent='复制'; }, 1500); }, function(){ c.textContent = '手动复制：' + txt; });
+      } else {
+        var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+        c.textContent = '已复制'; setTimeout(function(){ c.textContent='复制'; }, 1500);
+      }
+    }catch(e){ c.textContent = txt; }
+  };
+})();
+</script>
 </body>
 </html>

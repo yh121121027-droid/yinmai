@@ -1162,13 +1162,16 @@ async function pdfOcrPages(u8, maxPages, onProg){
   const n = Math.min(doc.numPages, maxPages || 20);
   for(let p = 1; p <= n; p++){
     if(onProg) onProg(p, doc.numPages);
-    const page = await doc.getPage(p);
-    const vp = page.getViewport({ scale: 1.6 });
-    const cv = document.createElement('canvas');
-    cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-    const dataUrl = cv.toDataURL('image/jpeg', 0.82);
-    cv.width = 1; cv.height = 1;
+    let dataUrl = '';
+    try{
+      const page = await doc.getPage(p);
+      const vp = page.getViewport({ scale: 1.6 });
+      const cv = document.createElement('canvas');
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      dataUrl = cv.toDataURL('image/jpeg', 0.82);
+      cv.width = 1; cv.height = 1;
+    }catch(e){ console.log('ocr render fail p' + p, e && e.message); continue; }
     let text = '';
     for(let att = 0; att < 2 && !text; att++){
       const r = await _aiChat({ base: c.base, key: c.key, model: vm, messages: [
@@ -2138,15 +2141,17 @@ async function checkUpdate(silent){
     const r = (window.ymApp && window.ymApp.checkUpdate) ? await window.ymApp.checkUpdate() : { ok: false, error: '没带更新通道' };
     if(!r || !r.ok){ if(!silent) toast('检查更新失败：' + ((r && r.error) || '')); return; }
     if(r.newer){
+      if(silent){ try{ toast('发现新版本 v' + r.latest + '，点顶栏「更新」下载'); }catch(_){} return; }
       const go = window.confirm('发现新版本 v' + r.latest + '（当前 v' + r.current + '）\n点「确定」自动下载安装包并启动安装（约 200MB）\n点「取消」打开下载页');
       if(go){
         const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
         if(!a){ if(r.url) window.ymOAuth.open(r.url); return; }
-        toast('开始下载更新 v' + r.latest + '（' + Math.round((a.size || 0) / 1048576) + ' MB）…');
+        toast('开始下载更新 v' + r.latest + ((a.size || 0) > 0 ? '（' + Math.round(a.size / 1048576) + ' MB）' : '') + '…');
         const dr = (window.ymApp && window.ymApp.downloadUpdate) ? await window.ymApp.downloadUpdate({ url: a.url, name: a.name }) : { ok: false, error: '没带下载通道' };
         if(dr && dr.ok){
           toast('下载完成，正在启动安装程序…');
-          await window.ymApp.runInstaller(dr.path);
+          if(window.ymApp && window.ymApp.runInstaller) await window.ymApp.runInstaller(dr.path);
+          else toast('安装包已下载：' + dr.path);
         } else toast('更新下载失败：' + ((dr && dr.error) || ''));
       } else if(r.url) window.ymOAuth.open(r.url);
     } else if(!silent) toast('已是最新版本 v' + r.current);

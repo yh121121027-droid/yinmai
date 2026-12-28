@@ -316,26 +316,73 @@ function _cmpVer(a, b) {
 // 检查更新（GitHub Releases，公开仓库）
 ipcMain.handle('app:update', async () => {
   const cur = app.getVersion();
-  const RELPAGE = 'https://github.com/yh121121027-droid/yinmai/releases';
+  const OWNER = 'yh121121027-droid', REPO = 'yinmai';
+  const RELBASE = 'https://github.com/' + OWNER + '/' + REPO;
+  const RELPAGE = RELBASE + '/releases';
+  const UA = { 'User-Agent': 'Mozilla/5.0' };
+  const esc = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parseTag = txt => {
+    let m = String(txt).match(/\/releases\/tag\/(v?[0-9][0-9A-Za-z.\-]*)/);
+    if (m) return m[1];
+    m = String(txt).match(/Repository\/\d+\/(v?[0-9][0-9A-Za-z.\-]*)/);
+    if (m) return m[1];
+    return '';
+  };
+  const assetsFromHtml = (html, tagRaw) => {
+    const out = [], seen = new Set();
+    const re = new RegExp('href="(/[^"]*/releases/download/' + esc(tagRaw) + '/([^"?#]+))"', 'g');
+    let m;
+    while ((m = re.exec(html))) {
+      if (seen.has(m[2])) continue;
+      seen.add(m[2]);
+      out.push({ name: decodeURIComponent(m[2]), url: 'https://github.com' + m[1], size: 0 });
+    }
+    return out;
+  };
+  const pack = (tagRaw, assets, url) => ({ ok: true, newer: _cmpVer(tagRaw.replace(/^v/i, ''), cur) > 0, current: cur, latest: tagRaw.replace(/^v/i, ''), url: url || (RELPAGE + '/tag/' + tagRaw), notes: '', assets: assets || [] });
   const viaWeb = async () => {
-    const r2 = await _fetchT(RELPAGE + '/latest', { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000);
-    const u = String(r2.url || '');
-    const m = u.match(/\/releases\/tag\/v?([0-9][0-9A-Za-z.\-]*)/);
-    if (!m) return { ok: true, newer: false, current: cur, latest: cur, url: RELPAGE, notes: '' };
-    const latest = m[1];
-    return { ok: true, newer: _cmpVer(latest, cur) > 0, current: cur, latest: latest, url: u, notes: '' };
+    // 1) releases.atom（不依赖重定向，也不需要 API 额度）
+    try {
+      const ra = await _fetchT(RELPAGE + '.atom', { headers: UA }, 15000);
+      if (ra.ok) {
+        const tagRaw = parseTag(await ra.text());
+        if (tagRaw) {
+          let assets = [];
+          try {
+            const re = await _fetchT(RELBASE + '/releases/expanded_assets/' + encodeURIComponent(tagRaw), { headers: UA }, 15000);
+            if (re.ok) assets = assetsFromHtml(await re.text(), tagRaw);
+          } catch (_) { }
+          return pack(tagRaw, assets);
+        }
+      }
+    } catch (_) { }
+    // 2) releases 网页
+    try {
+      const r2 = await _fetchT(RELPAGE, { headers: UA }, 15000);
+      if (r2.ok) {
+        const tagRaw = parseTag(await r2.text());
+        if (tagRaw) return pack(tagRaw, []);
+      }
+    } catch (_) { }
+    return { ok: false, error: '检查更新失败（网络不通或被拦）', current: cur };
   };
   try {
-    const r = await _fetchT('https://api.github.com/repos/yh121121027-droid/yinmai/releases/latest', { headers: { 'User-Agent': 'yinmai', 'Accept': 'application/vnd.github+json' } }, 15000);
+    const r = await _fetchT('https://api.github.com/repos/' + OWNER + '/' + REPO + '/releases/latest', { headers: { 'User-Agent': 'yinmai', 'Accept': 'application/vnd.github+json' } }, 15000);
     if (r.ok) {
-      const j = await r.json();
-      const latest = String(j.tag_name || '').replace(/^v/i, '');
-      const assets = (j.assets || []).map(a => ({ name: a.name, url: a.browser_download_url, size: a.size || 0 }));
-      return { ok: true, newer: _cmpVer(latest, cur) > 0, current: cur, latest: latest || cur, url: j.html_url || RELPAGE + '/latest', notes: String(j.name || ''), assets: assets };
+      try {
+        const j = await r.json();
+        const tagRaw = String(j.tag_name || '');
+        if (tagRaw) {
+          const assets = (j.assets || []).map(a => ({ name: a.name, url: a.browser_download_url, size: a.size || 0 }));
+          return pack(tagRaw, assets, j.html_url);
+        }
+      } catch (_) { }
     }
-    return await viaWeb();   // 403/404 等 → 走网页 redirect 兜底
+    return await viaWeb();   // 403/404/解析失败 → 走网页兜底
   } catch (e) {
-    try { return await viaWeb(); } catch (e2) { return { ok: false, error: (e && e.name === 'AbortError') ? '超时' : String((e && e.message) || e) }; }
+    const w = await viaWeb();
+    if (w.ok) return w;
+    return { ok: false, error: (e && e.name === 'AbortError') ? '超时' : String((e && e.message) || e), current: cur };
   }
 });
 // 下载更新安装包到 下载\引脉更新\，然后启动安装器
@@ -343,7 +390,7 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
   try {
     const q = payload || {};
     const u = String(q.url || '');
-    if (!/^https:\/\//i.test(u)) return { ok: false, error: '链接不对' };
+    if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(u)) return { ok: false, error: '只允许 GitHub Release 下载地址' };
     const dir = path.join(app.getPath('downloads'), '引脉更新');
     fs.mkdirSync(dir, { recursive: true });
     const fn = String(q.name || 'yinmai-setup.exe').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 80) || 'yinmai-setup.exe';
@@ -352,6 +399,8 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
     if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length < 1024 * 1024) return { ok: false, error: '文件不对（' + buf.length + ' 字节）' };
+    if (buf.length > 600 * 1024 * 1024) return { ok: false, error: '更新包太大（>600MB）' };
+    if (buf.slice(0, 2).toString() !== 'MZ') return { ok: false, error: '不是 Windows 安装包' };
     fs.writeFileSync(fp, buf);
     return { ok: true, path: fp, bytes: buf.length };
   } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '下载超时' : String((e && e.message) || e) }; }
