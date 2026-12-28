@@ -19,4 +19,12 @@ contextBridge.exposeInMainWorld('ymAuth', {
 
 contextBridge.exposeInMainWorld('ymFile', {
   save: (p) => ipcRenderer.invoke('file:save', p),
+  download: (p) => ipcRenderer.invoke('file:download', p),
+  reveal: (p) => ipcRenderer.invoke('file:reveal', p),
+});
+
+contextBridge.exposeInMainWorld('ymOaCache', {
+  load: () => ipcRenderer.invoke('oacache:load'),
+  save: (o) => ipcRenderer.invoke('oacache:save', o),
+  clear: () => ipcRenderer.invoke('oacache:clear'),
 });
