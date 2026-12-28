@@ -864,7 +864,7 @@ document.querySelectorAll('.tabs button').forEach(b => {
 const loginEl = document.getElementById('login');
 const fieldviewEl = document.getElementById('fieldview');
 function showLogin(){ loginEl.style.display='flex'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='none'; }
-function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); }
+function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); if(_pendingLib){ _pendingLib = false; openLibView(); } }
 function showApp(){ stopFmAnim(); loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
 
 /* ---------- 账号：真注册 / 真密码（PBKDF2-SHA256 加盐哈希）/ 真校验 ---------- */
@@ -1425,7 +1425,9 @@ document.getElementById('dlginput').addEventListener('keydown', e => { if(e.key 
 let _toastTimer = null;
 function toast(msg){ const el = document.getElementById('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(_toastTimer); _toastTimer = setTimeout(()=>{ el.style.display='none'; }, 3200); }
 
+let _pendingLib = false;
 function openLibView(){
+  if(!state.user){ _pendingLib = true; showLogin(); toast('请先登录，登录后会自动打开「我的文库」'); return; }
   stopFmAnim();
   document.getElementById('login').style.display = 'none';
   document.getElementById('fieldview').style.display = 'none';
