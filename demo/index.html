@@ -7,8 +7,8 @@
 <link rel="icon" href="icon.png"/>
 <style>
 :root{
-  --bg:#f6f7fb; --panel:#fff; --line:#e7e9f0; --text:#1c2030; --muted:#7b839b;
-  --accent:#6c5ce7; --soft:#eef0ff; --hover:#f2f3f9;
+  --bg:#f5f5f5; --panel:#fff; --line:#e6e6e8; --text:#222; --muted:#8a8a8f;
+  --accent:#C20C0C; --soft:#fbeceb; --hover:#f2f2f4;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -70,7 +70,7 @@ main{flex:1;display:flex;min-height:0}
 .edge{stroke:#c9cde0;stroke-opacity:.5}
 .edge.cit{stroke:#f0a640;stroke-opacity:.75}
 .edge.hl{stroke:var(--accent);stroke-opacity:.95}
-.node.fade,.edge.fade{opacity:.1}
+.node.fade,.edge.fade{opacity:.3}
 #legend{position:absolute;left:16px;bottom:14px;background:#ffffffd9;backdrop-filter:blur(6px);
   border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:12px;flex-wrap:wrap;z-index:5}
 #legend .lg{display:flex;align-items:center;gap:5px;font-size:11px;color:#5c6480}
@@ -123,7 +123,7 @@ main{flex:1;display:flex;min-height:0}
 @media (max-width:900px){ #detail{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-8px 0 30px #0002} #side{display:none} }
 
 /* ---- 登录页 ---- */
-#login{position:fixed;inset:0;z-index:200;background:linear-gradient(160deg,#eef1ff,#f6f7fb 60%);display:flex;align-items:center;justify-content:center}
+#login{position:fixed;inset:0;z-index:200;background:#f5f5f5;display:flex;align-items:center;justify-content:center}
 .logincard{width:380px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px 28px 20px;box-shadow:0 20px 60px #1c20301f;text-align:center}
 .logincard img{width:96px;height:96px;border-radius:20px;object-fit:cover}
 .logincard h1{margin:10px 0 2px;font-size:22px}
@@ -208,6 +208,20 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 #intro.fade{opacity:0;pointer-events:none}
 #intro.shrink{background:transparent;transition:background .6s ease}
 #intro video{height:100%;max-height:100vh;max-width:100%;object-fit:contain;background:#fff}
+
+/* 网易云音乐风：深色顶栏 #242424 + 网易红 #C20C0C + 浅灰底 #f5f5f5 */
+#topbar{background:#242424;border-bottom:0;color:#e8e8e8}
+.brand h1{color:#fff}
+.brand small{color:#9a9a9a}
+#q{background:rgba(255,255,255,.1);border-color:transparent;color:#eee;border-radius:99px}
+#q::placeholder{color:#8b8b8b}
+#q:focus{background:#fff;color:#222;border-color:#fff;box-shadow:none}
+#topbar .tabs{background:rgba(255,255,255,.12)}
+#topbar .tabs button{color:#c9c9c9}
+#topbar .tabs button.on{background:#C20C0C;color:#fff;box-shadow:none}
+#topbar a{color:#e8e8e8}
+.logincard{box-shadow:0 8px 24px #0000000f}
+.libbtn,.fmbtn{border-radius:4px}
 </style>
 </head>
 <body>
@@ -219,13 +233,13 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <input id="q" placeholder="搜索论文标题 / 作者…" autocomplete="off"/>
       <div id="qres"></div>
     </div>
-    <span id="srvbadge" style="font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 9px;white-space:nowrap">○ 离线（内置包）</span>
+    <span id="srvbadge" style="font-size:11px;color:#b9b9b9;border:1px solid #ffffff33;border-radius:99px;padding:2px 9px;white-space:nowrap">○ 离线（内置包）</span>
     <nav class="tabs">
       <button data-v="graph" class="on">图谱</button>
       <button data-v="list">列表</button>
     </nav>
-    <button id="tofields" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer;color:var(--muted)">领域地图</button>
-    <button id="btnlib" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer;color:var(--muted)">我的文库</button>
+    <button id="tofields" style="border:1px solid #ffffff33;background:transparent;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer;color:#d8d8d8">领域地图</button>
+    <button id="btnlib" style="border:1px solid #ffffff33;background:transparent;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer;color:#d8d8d8">我的文库</button>
   </header>
   <main>
     <aside id="side">
@@ -569,7 +583,7 @@ function updateHighlight(){
     const id = G.nodes[i].id;
     g.classList.toggle('fade', !near.has(id));
     const t = g.querySelector('text');
-    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0.4);
+    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0.65);
   });
   G.linkEls.forEach((g,i)=>{
     const l = G.links[i];
