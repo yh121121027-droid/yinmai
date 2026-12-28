@@ -20,7 +20,7 @@
   ball.dispatchEvent(new MouseEvent('click', {bubbles: true}));
   ck('subs_mode', document.getElementById('fvtitle').textContent);
   ck('subs_balls', document.querySelectorAll('#fmapsvg .fball').length);
-  document.querySelectorAll('#fmapsvg .fball')[0].dispatchEvent(new MouseEvent('click', {bubbles: true}));
+  [...document.querySelectorAll('#fmapsvg .fball')].find(g => g.textContent.includes('全部')).dispatchEvent(new MouseEvent('click', {bubbles: true}));
   await sleep(1500);
   ck('app_shown', document.getElementById('app').style.display);
   ck('med_works', WORKS.length);

@@ -103,7 +103,7 @@ main{flex:1;display:flex;min-height:0}
   display:flex;align-items:center;gap:6px}
 #detail .sec h3 .cnt{font-weight:400;color:#a3a9bd}
 #detail .sec h3 .addall{margin-left:auto;font-size:10.5px;color:var(--accent);cursor:pointer;letter-spacing:0}
-#detail .abs{font-size:12px;color:#3c4360;line-height:1.65;max-height:130px;overflow:auto}
+#detail .abs{font-size:12px;color:#3c4360;line-height:1.65}
 .ritem{padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:flex-start}
 .ritem:hover{background:var(--hover)}
 .ritem .t{flex:1;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -214,9 +214,9 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 <div id="app">
   <header id="topbar">
     <div class="brand"><div class="logo" title="科研狗"><img src="icon.png" alt="科研狗" style="width:30px;height:30px;display:block"/></div>
-      <div><h1>引脉 · Demo</h1><small>文献关系图谱 · 核科学与核工程 · 5 个主题</small></div></div>
+      <div><h1>引脉</h1><small>文献关系图谱 · 40 万篇 · 27 个领域</small></div></div>
     <div class="searchwrap">
-      <input id="q" placeholder="搜索论文标题（如 ENDF、reactor、burnup）…" autocomplete="off"/>
+      <input id="q" placeholder="搜索论文标题 / 作者…" autocomplete="off"/>
       <div id="qres"></div>
     </div>
     <span id="srvbadge" style="font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 9px;white-space:nowrap">○ 离线（内置包）</span>
@@ -231,7 +231,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
     <aside id="side">
       <div class="sidehead"><h2>领域</h2><span class="n" id="nfield"></span></div>
       <select id="fsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
-      <div class="sidehead"><h2>主题</h2><span class="n" id="ntopic"></span></div>
+      <div class="sidehead"><h2>专题</h2><span class="n" id="ntopic"></span></div>
       <select id="tpsel" style="margin:0 10px 6px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:7px;background:#fff"></select>
       <div class="sidehead"><h2>热门论文 TOP 30</h2><span class="n" id="nhot"></span></div>
       <div class="sidelist" id="hotlist" style="flex:1.2"></div>
@@ -569,7 +569,7 @@ function updateHighlight(){
     const id = G.nodes[i].id;
     g.classList.toggle('fade', !near.has(id));
     const t = g.querySelector('text');
-    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0.15);
+    if(t) t.setAttribute('opacity', near.has(id) ? 0.95 : 0.4);
   });
   G.linkEls.forEach((g,i)=>{
     const l = G.links[i];
@@ -640,14 +640,15 @@ function renderDetail(){
   bindDetail();
 }
 function overviewHTML(){
-  const top = WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,6);
-  return `<div class="dhead"><div class="badges"><span class="badge b-y">Demo</span></div>
+  const pool = poolWorks();
+  const top = pool.slice().sort((a,b)=>b.c-a.c).slice(0,6);
+  return `<div class="dhead"><div class="badges"><span class="badge b-y">概览</span></div>
     <h2>文献关系图谱</h2>
-    <div class="meta">数据：OpenAlex 主题「${esc(META.topic)}」· ${META.n} 篇 · ${esc(META.source)}</div></div>
+    <div class="meta">OpenAlex · CC0 · 当前 ${pool.length} 篇</div></div>
   <div class="stats">
-    <div class="stat"><b>${META.n}</b><span>论文</span></div>
-    <div class="stat"><b>${WORKS.filter(w=>w.a||w.ab).length}</b><span>有摘要</span></div>
-    <div class="stat"><b>${WORKS.reduce((s,w)=>s+(w.s||[]).length,0)}</b><span>相似边</span></div>
+    <div class="stat"><b>${pool.length}</b><span>论文</span></div>
+    <div class="stat"><b>${pool.filter(w=>w.a||w.ab).length}</b><span>有摘要</span></div>
+    <div class="stat"><b>${pool.reduce((s,w)=>s+(w.s||[]).length,0)}</b><span>相似边</span></div>
   </div>
   <div class="sec"><h3>怎么用</h3>
     <div class="notice">左栏点一篇热门论文，或在上方搜索标题，论文会进入图谱；点图中任意节点看详情；右侧按「相似／参考文献／被引／同作者／更早／更晚」展开，点条目把它加进图谱。</div>
@@ -823,14 +824,14 @@ function fmHeadSync(){
   search.style.display = (fmState.mode === 'journals') ? 'inline-block' : 'none';
   if(fmState.mode === 'subs'){
     const f = (window.YM_FIELDS.list || []).find(x=>x.id===fmState.fid);
-    tt.textContent = (f ? (f.zh || f.name) : '') + ' · 细分领域';
-    tip.textContent = '点小球进该细分领域；「全部」= 整个领域';
+    tt.textContent = (f ? (f.zh || f.name) : '') + ' · 专题';
+    tip.textContent = '点小球进该专题；「全部」= 整个领域';
   } else if(fmState.mode === 'journals'){
     tt.textContent = '按期刊选择';
     tip.textContent = '小球 = 期刊，越大篇数越多；右上角可搜期刊名';
   } else {
     tt.textContent = '选择领域';
-    tip.textContent = '点大球 → 细分领域 → 文献；大球之间的小球是交叉领域';
+    tip.textContent = '点大球 → 专题 → 文献；大球之间的小球是交叉领域';
   }
 }
 let fmAnim = null;
@@ -853,7 +854,7 @@ function drawFieldMap(){
   } else if(fmState.mode === 'subs'){
     const f = F.list.find(x=>x.id===fmState.fid) || {subs: []};
     items = [{key:'all', label:'全部', n: f.n || 0, fid: fmState.fid, sf:'', col:'#8fa3ff', kind:'sub'}];
-    (f.subs || []).forEach((s,i)=> items.push({key:'s'+i, label: s.name, n: s.n, fid: fmState.fid, sf: s.name, col: fmColor(String(i + 3)), kind:'sub'}));
+    (f.subs || []).forEach((s,i)=> items.push({key:'s'+i, label: s.zh || s.name, n: s.n, fid: fmState.fid, sf: s.name, col: fmColor(String(i + 3)), kind:'sub'}));
   } else {
     const J = window.YM_JOURNALS || [];
     const q = (fmState.q || '').toLowerCase();
@@ -980,6 +981,7 @@ async function enterFieldSub(fid, sf){
   const sel = document.getElementById('fsel'); if(sel) sel.value = fid;
   const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
   await _enterFocused(fid);
+  rebuildTopicSel();
 }
 async function enterFieldPair(a, b){
   showApp();
@@ -992,6 +994,7 @@ async function enterFieldPair(a, b){
   poolWorks().slice().sort((x,y)=>y.c-x.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
   state.sel = null; rebuildGraph(); renderDetail(); renderSide();
   if(state.view === 'list') renderList();
+  rebuildTopicSel();
 }
 async function enterJournal(name, fmap){
   showApp();
@@ -1008,6 +1011,7 @@ async function enterJournal(name, fmap){
   poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
   state.sel = null; rebuildGraph(); renderDetail(); renderSide();
   if(state.view === 'list') renderList();
+  rebuildTopicSel();
 }
 
 // 领域筛选：按需加载分片（data/f_<fid>.js）
@@ -1098,7 +1102,7 @@ function loadShard(fid){
   const F = window.YM_FIELDS;
   if(!sel || !F) return;
   sel.innerHTML = '<option value="">全部（已载入 ' + WORKS.length + '）</option>' +
-    F.list.map(x=>'<option value="'+x.id+'">'+String(x.name||'未分类').replace(/</g,'&lt;')+' · '+x.n+'</option>').join('');
+    F.list.map(x=>'<option value="'+x.id+'">'+String(x.zh||x.name||'未分类').replace(/</g,'&lt;')+' · '+x.n+'</option>').join('');
   document.getElementById('nfield').textContent = F.list.length + ' 个';
   sel.onchange = async () => {
     state.lib = '';
@@ -1120,22 +1124,35 @@ function loadShard(fid){
     }
     renderSide();
     if(state.view==='list') renderList();
+    rebuildTopicSel();
   };
 })();
 
-// 主题下拉
-(function(){
-  const sel = document.getElementById('tpsel');
-  const tps = KB.topics || [];
-  sel.innerHTML = '<option value="">全部主题（' + WORKS.length + '）</option>' +
-    tps.map(x=>'<option value="'+x.id+'">'+x.name.replace(/</g,'&lt;')+' · '+x.n+'</option>').join('');
-  document.getElementById('ntopic').textContent = tps.length + ' 个';
-  sel.onchange = () => {
-    state.topic = sel.value;
-    renderSide();
-    if(state.view==='list') renderList();
-  };
-})();
+// 专题下拉：当前领域的细分领域（中文）
+function rebuildTopicSel(){
+  const sel = document.getElementById('tpsel'); if(!sel) return;
+  const F = window.YM_FIELDS || {list: []};
+  const fid = (typeof state.field === 'string') ? state.field : '';
+  const f = F.list.find(x => x.id === fid);
+  if(!f || !f.subs || !f.subs.length){
+    sel.innerHTML = '<option value="">（先选领域）</option>';
+    document.getElementById('ntopic').textContent = '—';
+    return;
+  }
+  sel.innerHTML = '<option value="">全部专题（' + f.n + '）</option>' +
+    f.subs.map(s => '<option value="' + esc(s.name) + '">' + esc(s.zh || s.name) + ' · ' + s.n + '</option>').join('');
+  document.getElementById('ntopic').textContent = f.subs.length + ' 个';
+  sel.value = f.subs.some(s => s.name === state.sf) ? state.sf : '';
+}
+rebuildTopicSel();
+document.getElementById('tpsel').onchange = () => {
+  state.sf = document.getElementById('tpsel').value;
+  state.topic = '';
+  state.graphIds.clear();
+  poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+  state.sel = null; rebuildGraph(); renderDetail(); renderSide();
+  if(state.view === 'list') renderList();
+};
 
 WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
 renderSide(); rebuildGraph(); renderDetail();
@@ -1342,6 +1359,7 @@ function openLibGraph(lid, selId){
   showApp();
   rebuildGraph(); renderDetail(); renderSide();
   if(state.view === 'list') renderList();
+  rebuildTopicSel();
   toast('个人知识图谱：' + L.name + ' · ' + L.works.length + ' 篇');
 }
 
