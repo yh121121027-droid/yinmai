@@ -250,6 +250,29 @@ ipcMain.handle('ai:chat', async (_e, payload) => {
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
+// ---------- 译文 PDF：存到原 PDF 同目录的 译文\ 子文件夹 ----------
+ipcMain.handle('file:savetranspdf', async (_e, payload) => {
+  try {
+    const q = payload || {};
+    const baseDir = q.dir ? String(q.dir) : path.join(app.getPath('downloads'), '引脉文献');
+    const outDir = path.join(baseDir, '译文');
+    fs.mkdirSync(outDir, { recursive: true });
+    let name = String(q.name || 'paper').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110).replace(/\.pdf$/i, '');
+    let fp = path.join(outDir, name + '.pdf');
+    let k = 1;
+    while (fs.existsSync(fp)) { fp = path.join(outDir, name + ' (' + (++k) + ').pdf'); }
+    const tmp = path.join(app.getPath('temp'), 'ym_trans_' + Date.now() + '.html');
+    fs.writeFileSync(tmp, String(q.html || ''), 'utf8');
+    const w2 = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, javascript: false } });
+    await w2.loadFile(tmp);
+    const buf = await w2.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.55, bottom: 0.55, left: 0.6, right: 0.6 } });
+    try { w2.destroy(); } catch (e) {}
+    try { fs.unlinkSync(tmp); } catch (e) {}
+    fs.writeFileSync(fp, buf);
+    return { ok: true, path: fp, bytes: buf.length };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();

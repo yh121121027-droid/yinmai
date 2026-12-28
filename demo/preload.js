@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('ymFile', {
   download: (p) => ipcRenderer.invoke('file:download', p),
   reveal: (p) => ipcRenderer.invoke('file:reveal', p),
   read: (p) => ipcRenderer.invoke('file:read', p),
+  saveTransPdf: (p) => ipcRenderer.invoke('file:savetranspdf', p),
   fetchBytes: (u) => ipcRenderer.invoke('file:fetchbytes', u),
 });
 
