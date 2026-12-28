@@ -783,7 +783,7 @@ function workHTML(w){
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
-  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button>` : ''}<div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
+  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button> ` : ''}<button class="libbtn" data-transfull="1">🌐 全文翻译成中文 PDF</button><div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div><div class="notice" id="transmsg">${w.zhpdf ? '译文已存：' + esc(w.zhpdf) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
   ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新翻译' : 'AI 翻译'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>导出参考文献</h3><button class="libbtn" data-exp="gbt">GB/T 7714</button> <button class="libbtn" data-exp="bib">BibTeX</button> <button class="libbtn" data-exp="ris">RIS</button></div>
@@ -979,7 +979,122 @@ async function aiTranslate(w){
     w.zh = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
     if(w.oa) oaCachePut(w);
     if(state.sel === w.i) renderDetail();
+    autoZhPdf(w).catch(e => console.log('autoZhPdf', e && e.message));
   } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
+}
+function libPutZh(w){
+  if(!w || (!w.zh && !w.zhpdf)) return;
+  let L = LIBS.find(l => l.name === '译文');
+  if(!L){ L = libCreate('译文'); }
+  const ex = (L.works || []).find(x => x.i === w.i);
+  if(ex){ if(w.zh) ex.zh = w.zh; if(w.zhpdf) ex.zhpdf = w.zhpdf; saveLibs(); }
+  else {
+    const copy = { i: w.i, t: w.t, y: w.y || 0, c: w.c || 0, v: w.v || '', f: w.f || '', sf: w.sf || '', tpid: w.tpid || '',
+      doi: w.doi || '', a: w.a || '', ab: w.ab || (w.a ? 1 : 0),
+      au: (w.au || []).map(x => [x[0] || '', x[1] || '']), r: (w.r || []).slice(0, 20), ce: [], s: [], rt: [],
+      src: '译文', zh: w.zh || '', zhpdf: w.zhpdf || '' };
+    libAddWork(L, copy);
+    try{ toast('译文已加入我的文库「译文」'); }catch(_){}
+  }
+  try{ if(document.getElementById('libview') && document.getElementById('libview').style.display === 'flex'){ renderLibList(); renderLibMain(); } }catch(e){}
+}
+function pdfDirOf(w){
+  const s0 = String((w && w.pdfLocal) || '');
+  const i = Math.max(s0.lastIndexOf('\\'), s0.lastIndexOf('/'));
+  return i > 0 ? s0.slice(0, i) : '';
+}
+function pdfBaseName(w){
+  const d = pdfDirOf(w);
+  if(d && w.pdfLocal) return String(w.pdfLocal).slice(d.length + 1).replace(/\.pdf$/i, '');
+  return oaPdfName(w).replace(/\.pdf$/i, '');
+}
+function transPageHtml(title, bodyHtml){
+  return '<!doctype html><html><head><meta charset="utf-8"><style>'
+    + 'body{font-family:"Times New Roman","SimSun","宋体",serif;font-size:11pt;line-height:1.75;color:#111;margin:0}'
+    + 'h1{font-size:16pt;line-height:1.5;margin:0 0 6pt}'
+    + '.meta{font-size:9.5pt;color:#555;margin-bottom:12pt}'
+    + 'h2{font-size:12.5pt;margin:14pt 0 6pt}'
+    + '.pg{font-size:8.5pt;color:#888;margin-top:12pt}'
+    + 'p{margin:0 0 7pt;text-align:justify}'
+    + '</style></head><body>' + bodyHtml + '</body></html>';
+}
+async function saveTransPdf(w, html, tag){
+  if(!(window.ymFile && window.ymFile.saveTransPdf)) return { ok: false, error: '这个版本没带译文落盘通道' };
+  const nm = pdfBaseName(w) + (tag || '译文');
+  return await window.ymFile.saveTransPdf({ dir: pdfDirOf(w), name: nm, html });
+}
+function transBodyHead(w){
+  const au = (w.au || []).map(a => a[1]).filter(Boolean).slice(0, 6).join(', ');
+  return '<h1>' + esc(w.t || '') + '</h1><div class="meta">'
+    + [au, w.v || '', w.y || '', w.doi ? 'DOI: ' + w.doi : ''].filter(Boolean).map(esc).join(' · ') + '</div>';
+}
+async function autoZhPdf(w){
+  if(!w || !w.zh) return;
+  let html = transPageHtml(w.t, transBodyHead(w)
+    + '<h2>中文译文（机翻，仅供参考）</h2><div>' + esc(w.zh).replace(/\n+/g, '</p><p>') + '</div>'
+    + (w.a ? '<h2>原文摘要</h2><div style="color:#444">' + esc(w.a) + '</div>' : ''));
+  const r = await saveTransPdf(w, html, '摘要译文');
+  if(r && r.ok){ w.zhpdf = r.path; if(state.sel === w.i) renderDetail(); try{ toast('译文 PDF 已存：' + r.path); }catch(_){} libPutZh(w); }
+  return r;
+}
+async function pdfReadAllPages(u8){
+  if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({ data: u8 }).promise;
+  const out = [];
+  for(let p = 1; p <= doc.numPages; p++){
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    let t = '';
+    for(const it of tc.items) t += it.str + (it.hasEOL ? '\n' : ' ');
+    out.push(t);
+  }
+  return out;
+}
+async function pdfFullTranslate(w){
+  const box = document.getElementById('transmsg');
+  const say = t => { if(box) box.textContent = t; };
+  if(!w || !(w.pdfLocal || w.pdf)) return;
+  try{
+    say('读取全文…');
+    const u8 = await pdfBytesFor(w);
+    const pages = await pdfReadAllPages(u8.slice());
+    const chunks = [];
+    pages.forEach((pt, i) => {
+      const t = String(pt || '').replace(/\s+/g, ' ').trim();
+      if(t.length < 30) return;
+      for(let k = 0; k < t.length; k += 1800) chunks.push({ p: i + 1, t: t.slice(k, k + 1800) });
+    });
+    if(!chunks.length) throw new Error('这份 PDF 没提取到文字（可能是扫描件/图片版）');
+    const c = aiCfg();
+    const out = [];
+    for(let i = 0; i < chunks.length; i++){
+      say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' …');
+      const r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
+        { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' },
+        { role: 'user', content: chunks[i].t }
+      ]});
+      if(!(r && r.ok)) throw new Error((r && r.error) || '翻译失败');
+      out.push({ p: chunks[i].p, t: String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '') });
+    }
+    say('生成译文 PDF…');
+    let body = transBodyHead(w);
+    if(w.zh) body += '<h2>标题与摘要译文</h2><div>' + esc(w.zh) + '</div>';
+    body += '<h2>正文译文（机翻，仅供参考）</h2>';
+    let curP = 0;
+    out.forEach(o => {
+      if(o.p !== curP){ curP = o.p; body += '<div class="pg">第 ' + o.p + ' 页</div>'; }
+      body += '<p>' + esc(o.t) + '</p>';
+    });
+    const r2 = await saveTransPdf(w, transPageHtml(w.t, body), '译文');
+    if(r2 && r2.ok){
+      w.zhpdf = r2.path;
+      libPutZh(w);
+      say('全文译文已存：' + r2.path);
+      if(state.sel === w.i) renderDetail();
+      try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
+    } else say('没存成：' + ((r2 && r2.error) || '未知原因'));
+  }catch(e){ say('全文翻译没成：' + ((e && e.message) || e)); }
 }
 function oaPdfName(w){
   const a0 = (w.au && w.au[0] && w.au[0][1]) || '';
@@ -1005,6 +1120,7 @@ function bindDetail(){
   document.querySelectorAll('#detail [data-pdf]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) oaDownloadPdf(w); });
   document.querySelectorAll('#detail [data-zh]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) aiTranslate(w); });
   document.querySelectorAll('#detail [data-exp]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) exportOne(w, el.dataset.exp); });
+  document.querySelectorAll('#detail [data-transfull]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) pdfFullTranslate(w); });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
