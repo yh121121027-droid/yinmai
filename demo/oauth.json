@@ -1,4 +1,10 @@
 {
-  "orcid": { "id": "APP-M36MNXA40VFC2MVX", "secret": "DF786CCD-01C1-4B6C-A662-5EFAF798240" },
-  "github": { "id": "", "secret": "" }
+  "orcid": {
+    "id": "APP-M36MNXA40VFC2MVX",
+    "secret": "DF786CCD-01C1-4B6C-A662-5EFAF798240"
+  },
+  "github": {
+    "id": "Ov23li8Db2Bh8ZxRwGsv",
+    "secret": ""
+  }
 }

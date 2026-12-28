@@ -3,6 +3,10 @@
 const http = require('http');
 const crypto = require('crypto');
 
+// 默认用 Node 的 fetch；主进程可以换成 Electron 的 net.fetch（走系统代理，GitHub 才能通）
+let _fetch = (...a) => globalThis.fetch(...a);
+function setFetch(fn){ _fetch = fn; }
+
 const OAUTH_PORT = 51789;
 const OAUTH_CB = 'http://127.0.0.1:' + OAUTH_PORT + '/callback';
 
@@ -69,7 +73,7 @@ async function codeFlow(opts) {
     redirect_uri: OAUTH_CB,
   });
   if (clientSecret) body.set('client_secret', clientSecret);
-  const r = await fetch(tokenUrl, {
+  const r = await _fetch(tokenUrl, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -91,7 +95,7 @@ async function orcidLogin({ clientId, clientSecret, open, authorizeUrl, tokenUrl
   if (!nm) {
     // token 响应里没带名字（记录非公开）→ 用 ORCID 公开 API 取姓名
     try {
-      const pr = await fetch('https://pub.orcid.org/v3.0/' + j.orcid + '/person', { headers: { Accept: 'application/json' } });
+      const pr = await _fetch('https://pub.orcid.org/v3.0/' + j.orcid + '/person', { headers: { Accept: 'application/json' } });
       const pj = await pr.json();
       const g = pj && pj.name && pj.name['given-names'] && pj.name['given-names'].value;
       const f = pj && pj.name && pj.name['family-name'] && pj.name['family-name'].value;
@@ -102,7 +106,7 @@ async function orcidLogin({ clientId, clientSecret, open, authorizeUrl, tokenUrl
 }
 
 async function ghUser(token) {
-  const ur = await fetch('https://api.github.com/user', {
+  const ur = await _fetch('https://api.github.com/user', {
     headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'yinmai-desktop', Accept: 'application/vnd.github+json' },
   });
   const u = await ur.json();
@@ -119,14 +123,14 @@ async function githubLogin({ clientId, clientSecret, open, authorizeUrl, tokenUr
   if (!j || !j.access_token) {
     return { ok: false, error: (j && (j.error_description || j.error)) || JSON.stringify(j).slice(0, 200) };
   }
-  const u = userUrl ? (await (await fetch(userUrl, { headers: { Authorization: 'Bearer ' + j.access_token, 'User-Agent': 'yinmai' } })).json())
+  const u = userUrl ? (await (await _fetch(userUrl, { headers: { Authorization: 'Bearer ' + j.access_token, 'User-Agent': 'yinmai' } })).json())
                     : await ghUser(j.access_token);
   if (!u || !u.login) return { ok: false, error: '取 GitHub 用户信息失败' };
   return { ok: true, login: u.login, name: u.name || '' };
 }
 
 async function githubDeviceStart({ clientId, deviceUrl, scope }) {
-  const r = await fetch(deviceUrl || 'https://github.com/login/device/code', {
+  const r = await _fetch(deviceUrl || 'https://github.com/login/device/code', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: clientId, scope: scope || 'read:user' }),
@@ -135,7 +139,7 @@ async function githubDeviceStart({ clientId, deviceUrl, scope }) {
 }
 
 async function githubDevicePoll({ clientId, deviceCode, tokenUrl, userUrl }) {
-  const r = await fetch(tokenUrl || 'https://github.com/login/oauth/access_token', {
+  const r = await _fetch(tokenUrl || 'https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -148,11 +152,11 @@ async function githubDevicePoll({ clientId, deviceCode, tokenUrl, userUrl }) {
   if (j.error === 'authorization_pending' || j.error === 'slow_down') return { pending: true };
   if (j.access_token) {
     const u = userUrl
-      ? await (await fetch(userUrl, { headers: { Authorization: 'Bearer ' + j.access_token, 'User-Agent': 'yinmai' } })).json()
+      ? await (await _fetch(userUrl, { headers: { Authorization: 'Bearer ' + j.access_token, 'User-Agent': 'yinmai' } })).json()
       : await ghUser(j.access_token);
     return { ok: true, login: u.login, name: u.name || '' };
   }
   return { ok: false, error: j.error_description || j.error || 'unknown' };
 }
 
-module.exports = { OAUTH_PORT, OAUTH_CB, ensureServer, orcidLogin, githubLogin, githubDeviceStart, githubDevicePoll };
+module.exports = { OAUTH_PORT, OAUTH_CB, ensureServer, orcidLogin, githubLogin, githubDeviceStart, githubDevicePoll, setFetch };

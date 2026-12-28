@@ -1025,6 +1025,7 @@ async function doOAuth(){
     const d = await window.ymOAuth.ghDeviceStart({clientId: id});
     if(!d || !d.device_code){ oaMsg('设备码申请失败：' + ((d && (d.error_description || d.error)) || '')); return; }
     document.getElementById('oaLink').innerHTML = '在浏览器打开 <a href="' + d.verification_uri + '" target="_blank" rel="noopener" style="color:var(--accent)">' + d.verification_uri + '</a>，输入码：<b style="font-size:16px;letter-spacing:1px">' + d.user_code + '</b>';
+    try{ window.ymOAuth.open(d.verification_uri); }catch(e){}
     oaMsg('等你在浏览器里确认…');
     const iv = Math.max(5, d.interval || 5) * 1000;
     for(let i=0; i<120; i++){

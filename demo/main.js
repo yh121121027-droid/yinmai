@@ -1,5 +1,7 @@
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, net } = require('electron');
 const oauth = require('./oauth');
+// 让 OAuth 的 HTTP 走 Chromium 网络栈（会用系统代理，GitHub 才连得上）
+try { oauth.setFetch((u, opt) => net.fetch(u, opt)); } catch (e) {}
 const { spawnSync } = require('child_process');
 const crypto = require('crypto');
 const path = require('path');
