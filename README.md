@@ -38,6 +38,11 @@
 - 两条来源都能翻：① 联网的开放获取论文（有开放获取链接即可，不用先下载）② 用户自己的 PDF（文库导入时记住原路径，拿不到原路径就存一份到 userData/pdfstore），文库行有「译」按钮直接整篇翻译。摘要区「AI 译摘要」只是快速预览。
 - PDF 自动识别题录：论文有 PDF（已下载或开放获取链接）时自动用 pdf.js 提前 10 页文本 + guessPaper 识别标题 / DOI / 作者 / 年份 / 摘要，缺的字段自动补上，详情里显示「PDF 自动识别 → 标题 … DOI … 作者 N 位」；详情页新增「导出参考文献」三条按钮（GB/T 7714 / BibTeX / RIS）
 
+## 健壮性 & 安全加固
+
+- 健壮性：全局 error / unhandledrejection 兜底（只记日志+轻提示不打断界面）；所有 fetch/net.fetch 都带超时（OpenAlex 20s、下载 60s、AI 180s），超时给中文提示；全文翻译逐段重试 3 次、连续 4 段失败才停，防重入（_trBusy/_zhBusy），超 50 万字拒翻，去重文件名循环有上限，左侧预览最多画 120 页
+- 加固：Electron fuses（runAsNode=false、禁 NODE_OPTIONS、禁 CLI inspect、asar 完整性校验、只从 asar 加载、Cookie 加密）；contextIsolation + sandbox + nodeIntegration=false；生产态关 devTools 并拦 F12/Ctrl+Shift+I/J/C/Ctrl+U；权限请求一律拒绝；禁 webview；外链只走系统浏览器、页面不能被导航走；CSP 白名单（只许 self + api.openalex.org + 各家 AI 接口 + 127.0.0.1）
+
 ## 快速开始（Demo）
 
     cd demo
