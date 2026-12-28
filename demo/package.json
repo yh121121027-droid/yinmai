@@ -29,7 +29,8 @@
       "icon.png",
       "icon.ico",
       "package.json",
-      "native/**"
+      "native/**",
+      "oauth.json.example"
     ],
     "win": {
       "icon": "icon.ico",

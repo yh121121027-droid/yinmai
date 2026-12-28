@@ -133,6 +133,19 @@ ipcMain.on('auth:open', (e, hex) => {
   e.returnValue = r.code === 0 ? r.out : '';
 });
 
+// ---------- oauth.json 配置（放到安装目录 / %APPDATA%\引脉 / 程序目录 均可） ----------
+ipcMain.handle('oauth:config', () => {
+  const cands = [
+    path.join(app.getPath('userData'), 'oauth.json'),
+    path.join(path.dirname(app.getPath('exe')), 'oauth.json'),
+    path.join(__dirname, 'oauth.json'),
+  ];
+  for (const f of cands) {
+    try { if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {}
+  }
+  return null;
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();

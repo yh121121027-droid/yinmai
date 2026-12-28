@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('ymOAuth', {
   ghDeviceStart: (p) => ipcRenderer.invoke('oauth:github_device_start', p),
   ghDevicePoll: (p) => ipcRenderer.invoke('oauth:github_device_poll', p),
   open: (url) => ipcRenderer.invoke('oauth:open', url),
+  config: () => ipcRenderer.invoke('oauth:config'),
 });
 
 contextBridge.exposeInMainWorld('ymAuth', {

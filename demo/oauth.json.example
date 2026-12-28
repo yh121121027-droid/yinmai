@@ -1,0 +1,4 @@
+{
+  "github": { "id": "Ov23li...你自己 OAuth App 的 Client ID", "secret": "GitHub 的 Client Secret（不填会用设备码方式）" },
+  "orcid":  { "id": "APP-XXXXXX", "secret": "ORCID 的 Client Secret" }
+}

@@ -932,6 +932,25 @@ document.getElementById('btnlogout').onclick = () => signOut();
 })();
 
 let _loginMode = '', _loginReg = false;
+(async () => {
+  try{
+    if(window.ymOAuth && window.ymOAuth.config){
+      const c = await window.ymOAuth.config();
+      if(c){
+        const pick = (o, ks) => { for(const k of ks){ if(o && o[k]) return String(o[k]); } return ''; };
+        const g = c.github || {};
+        const o = c.orcid || {};
+        const gid = pick(g, ['id', 'client_id', 'clientId']) || pick(c, ['github_client_id', 'githubClientId']);
+        const gsec = pick(g, ['secret', 'client_secret', 'clientSecret']) || pick(c, ['github_client_secret', 'githubClientSecret']);
+        const oid = pick(o, ['id', 'client_id', 'clientId']) || pick(c, ['orcid_client_id', 'orcidClientId']);
+        const osec = pick(o, ['secret', 'client_secret', 'clientSecret']) || pick(c, ['orcid_client_secret', 'orcidClientSecret']);
+        if(gid) _oaCfg.github = {id: gid, secret: gsec};
+        if(oid) _oaCfg.orcid = {id: oid, secret: osec};
+        oaSave();
+      }
+    }
+  }catch(e){}
+})();
 function lmsg(s){ document.getElementById('loginMsg').textContent = s || ''; }
 let _oaCfg = (()=>{ try{ return JSON.parse(localStorage.getItem('ym_oauth_cfg') || '{}') || {}; }catch(e){ return {}; } })();
 const OAUTH_CB_URL = 'http://127.0.0.1:51789/callback';
@@ -941,6 +960,12 @@ function backToLoginStep1(){
   document.getElementById('loginstep1').style.display = 'block';
   document.getElementById('loginstep2').style.display = 'none';
   lmsg(''); oaMsg('');
+}
+function oaReady(mode){
+  const c = _oaCfg[mode] || {};
+  if(!c.id) return false;
+  if(mode === 'orcid' && !c.secret) return false;
+  return true;
 }
 function showLoginStep2(mode){
   _loginMode = mode; _loginReg = false;
@@ -968,11 +993,12 @@ function showLoginStep2(mode){
     : '真实 GitHub 授权：在 GitHub 建 OAuth App（Settings → Developer settings → OAuth Apps），Authorization callback URL 填 ' + cb + '。填 Client Secret 走浏览器授权；只填 Client ID 走设备码。<br><a href="https://github.com/settings/developers" target="_blank" rel="noopener" style="color:var(--accent)">打开 GitHub 开发者设置</a>';
   document.getElementById('oaGo').textContent = (mode === 'orcid') ? '用 ORCID 授权登录' : '用 GitHub 授权登录';
   document.getElementById('oaSec').placeholder = (mode === 'orcid') ? 'Client Secret' : 'Client Secret（可留空 → 走设备码）';
+  if(oaReady(mode)) setTimeout(() => { if(_loginMode === mode) doOAuth(); }, 60);
 }
 document.querySelectorAll('.loginbtn').forEach(b => { b.onclick = () => showLoginStep2(b.dataset.m); });
 document.getElementById('loginBack').onclick = backToLoginStep1;
 document.getElementById('oaBack').onclick = backToLoginStep1;
-document.getElementById('oaGo').onclick = async () => {
+async function doOAuth(){
   const id = (document.getElementById('oaId').value || '').trim();
   const sec = (document.getElementById('oaSec').value || '').trim();
   oaMsg(''); document.getElementById('oaLink').innerHTML = '';
@@ -1018,7 +1044,8 @@ document.getElementById('oaGo').onclick = async () => {
     }
     oaMsg('等太久了，超时，重来一次。');
   }catch(e){ oaMsg('出错了：' + ((e && e.message) || e)); }
-};
+}
+document.getElementById('oaGo').onclick = () => doOAuth();
 document.addEventListener('click', e => {
   if(e.target && e.target.id === 'loginSwitch'){
     e.preventDefault();
