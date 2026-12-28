@@ -1010,7 +1010,7 @@ async function doOAuth(){
       if(!r.ok){ oaMsg('ORCID 授权失败：' + (r.error || '')); return; }
       const key = 'orcid:' + r.orcid;
       if(!accAll()[key]) accPut({email: key, provider:'orcid', created: Date.now()});
-      signIn({m:'orcid', email: key, name: 'ORCID ' + r.orcid + (r.name ? ' · ' + r.name : '')});
+      signIn({m:'orcid', email: key, name: (r.name ? r.name + ' · ' : '') + 'ORCID ' + r.orcid});
       showFields(); return;
     }
     if(sec){
@@ -1019,7 +1019,7 @@ async function doOAuth(){
       if(!r.ok){ oaMsg('GitHub 授权失败：' + (r.error || '')); return; }
       const key = 'github:' + r.login;
       if(!accAll()[key]) accPut({email: key, provider:'github', created: Date.now()});
-      signIn({m:'github', email: key, name: 'GitHub ' + r.login});
+      signIn({m:'github', email: key, name: (r.name ? r.name + ' · ' : '') + 'GitHub @' + r.login});
       showFields(); return;
     }
     const d = await window.ymOAuth.ghDeviceStart({clientId: id});
@@ -1034,7 +1034,7 @@ async function doOAuth(){
       if(r.ok){
         const key = 'github:' + r.login;
         if(!accAll()[key]) accPut({email: key, provider:'github', created: Date.now()});
-        signIn({m:'github', email: key, name: 'GitHub ' + r.login});
+        signIn({m:'github', email: key, name: (r.name ? r.name + ' · ' : '') + 'GitHub @' + r.login});
         showFields(); return;
       }
       oaMsg('GitHub 设备码登录失败：' + (r.error || '')); return;

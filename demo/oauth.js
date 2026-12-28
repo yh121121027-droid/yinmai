@@ -87,7 +87,18 @@ async function orcidLogin({ clientId, clientSecret, open, authorizeUrl, tokenUrl
   if (!j || !j.access_token) {
     return { ok: false, error: (j && (j.error_description || j.error)) || JSON.stringify(j).slice(0, 200) };
   }
-  return { ok: true, orcid: j.orcid, name: j.name || '' };
+  let nm = (j.name || '').trim();
+  if (!nm) {
+    // token 响应里没带名字（记录非公开）→ 用 ORCID 公开 API 取姓名
+    try {
+      const pr = await fetch('https://pub.orcid.org/v3.0/' + j.orcid + '/person', { headers: { Accept: 'application/json' } });
+      const pj = await pr.json();
+      const g = pj && pj.name && pj.name['given-names'] && pj.name['given-names'].value;
+      const f = pj && pj.name && pj.name['family-name'] && pj.name['family-name'].value;
+      nm = [g, f].filter(Boolean).join(' ').trim();
+    } catch (e) {}
+  }
+  return { ok: true, orcid: j.orcid, name: nm };
 }
 
 async function ghUser(token) {
