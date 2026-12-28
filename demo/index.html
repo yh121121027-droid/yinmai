@@ -765,11 +765,12 @@ function workHTML(w){
   return `<div class="dhead">
     <div class="badges"><span class="badge b-y">${w.y||'—'}</span>
       <span class="badge">被引 ${fmtC(w.c)}</span>
-      ${w.v?`<span class="badge">${esc(w.v)}</span>`:''}${w.src?`<span class="badge">PDF</span>`:''}</div>
+      ${w.v?`<span class="badge">${esc(w.v)}</span>`:''}${w.src?`<span class="badge">PDF</span>`:''}${w.pdf?`<span class="badge b-y">免费全文</span>`:''}</div>
     <h2>${esc(w.t)}</h2>
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
+  ${w.pdf ? `<div class="sec"><h3>全文 PDF（开放获取）</h3><button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button><div class="notice" id="pdfmsg"></div></div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
   ${w.a?`<div class="sec"><h3>摘要</h3><div class="abs">${esc(w.a)}</div></div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
@@ -789,8 +790,27 @@ function workHTML(w){
   <div class="sec"><h3>更早（同主题高被引）</h3>${earlier.map(x=>li(x.i)).join('')}</div>
   <div class="sec"><h3>更晚（同主题高被引）</h3>${later.map(x=>li(x.i)).join('')}</div>`;
 }
+function oaPdfName(w){
+  const a0 = (w.au && w.au[0] && w.au[0][1]) || '';
+  const s0 = [w.y ? String(w.y) : '', a0, w.t || ''].filter(Boolean).join(' - ');
+  return s0.replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110) + '.pdf';
+}
+async function oaDownloadPdf(w){
+  if(!w || !w.pdf) return;
+  const el = document.getElementById('pdfmsg');
+  try{
+    if(el) el.textContent = '下载中…';
+    const r = (window.ymFile && window.ymFile.download) ? await window.ymFile.download({ url: w.pdf, name: oaPdfName(w) }) : { ok: false, error: '这个版本没带下载通道' };
+    if(r && r.ok){
+      w.pdfLocal = r.path;
+      if(el){ el.innerHTML = '已存到本地：' + esc(r.path) + ' · <span style="color:#1F6FD0;cursor:pointer" id="pdfOpen">打开文件夹</span>'; const o = document.getElementById('pdfOpen'); if(o) o.onclick = () => window.ymFile.reveal(r.path); }
+      try{ toast('PDF 已下载：' + r.path); }catch(_){}
+    } else if(el){ el.textContent = '没下成：' + ((r && r.error) || '未知原因'); }
+  }catch(e){ if(el) el.textContent = '没下成：' + ((e && e.message) || e); }
+}
 function bindDetail(){
   document.querySelectorAll('#detail [data-addlib]').forEach(el => el.onclick = () => addCurrentToLib());
+  document.querySelectorAll('#detail [data-pdf]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) oaDownloadPdf(w); });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
@@ -1312,10 +1332,47 @@ document.getElementById('fjsearch').oninput = e => { fmState.q = e.target.value.
 
 /* ================= 联网模式：OpenAlex 官方接口 ================= */
 const OA_BASE = 'https://api.openalex.org';
-const OA_SEL = 'select=id,title,publication_year,cited_by_count,doi,primary_location,authorships,primary_topic,referenced_works,related_works,type';
+const OA_SEL = 'select=id,title,publication_year,cited_by_count,doi,primary_location,authorships,primary_topic,referenced_works,related_works,open_access,best_oa_location,type';
 function oaKey(){ return localStorage.getItem('ym_oa_key') || ''; }
 function onlineMode(){ const m = localStorage.getItem('ym_mode'); return m ? (m === 'online') : !!oaKey(); }
 let _oaSearchT = null, _oaHits = [], _fmCountTried = {}, _oaSubMap = null;
+let OA_CACHE = {}, _oaCacheDirty = false, _oaCacheT = null, _oaCacheReady = null;
+function oaCacheLoad(){
+  if(_oaCacheReady) return _oaCacheReady;
+  _oaCacheReady = (async () => {
+    try{
+      if(window.ymOaCache){ OA_CACHE = (await window.ymOaCache.load()) || {}; }
+      else { OA_CACHE = JSON.parse(localStorage.getItem('ym_oa_cache') || '{}') || {}; }
+    }catch(e){ OA_CACHE = OA_CACHE || {}; }
+    return Object.keys(OA_CACHE).length;
+  })();
+  return _oaCacheReady;
+}
+function oaCacheCount(){ return Object.keys(OA_CACHE).length; }
+function oaCachePut(w){
+  if(!w || !w.i) return;
+  w._t = Date.now();
+  OA_CACHE[w.i] = w;
+  _oaCacheDirty = true;
+  clearTimeout(_oaCacheT); _oaCacheT = setTimeout(oaCacheFlush, 800);
+}
+function oaCacheFlush(){
+  if(!_oaCacheDirty) return;
+  _oaCacheDirty = false;
+  const ids = Object.keys(OA_CACHE);
+  if(ids.length > 4000){
+    ids.sort((a, b) => (OA_CACHE[a]._t || 0) - (OA_CACHE[b]._t || 0));
+    ids.slice(0, ids.length - 4000).forEach(k => delete OA_CACHE[k]);
+  }
+  try{
+    if(window.ymOaCache) window.ymOaCache.save(OA_CACHE);
+    else localStorage.setItem('ym_oa_cache', JSON.stringify(OA_CACHE));
+  }catch(e){ console.log('oaCacheFlush', e && e.message); }
+}
+function oaCacheReset(){
+  OA_CACHE = {}; _oaCacheDirty = false;
+  try{ if(window.ymOaCache && window.ymOaCache.clear) window.ymOaCache.clear(); else localStorage.removeItem('ym_oa_cache'); }catch(e){}
+}
 function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m); try{ toast('联网：' + m); }catch(_){} }
 async function oaGet(path){
   const k = oaKey();
@@ -1345,6 +1402,8 @@ function oaToW(o){
   });
   const hasAbs = !!o.abstract_inverted_index;
   const ab = hasAbs ? oaAbstract(o.abstract_inverted_index) : undefined;
+  const bol = o.best_oa_location || {}, oo = o.open_access || {};
+  const pdfu = bol.pdf_url || (oo.is_oa ? (oo.oa_url || '') : '') || '';
   return {
     i: id, t: o.title || o.display_name || '(无标题)', y: o.publication_year || 0, c: o.cited_by_count || 0,
     v: src.display_name || '', doi: String(o.doi || '').replace('https://doi.org/', ''),
@@ -1353,12 +1412,13 @@ function oaToW(o){
     au: au,
     r: (o.referenced_works || []).map(x => String(x).replace('https://openalex.org/', '')),
     s: (o.related_works || []).map(x => [String(x).replace('https://openalex.org/', ''), 0.6]),
-    ce: [], oa: 1
+    ce: [], oa: 1, pdf: /^https?:/i.test(pdfu) ? pdfu : ''
   };
 }
 function oaClearLocal(){ WORKS.length = 0; byId.clear(); authorWorks.clear(); loadedFids.clear(); state.graphIds.clear(); }
 function oaAdd(list){
   list.forEach(w => {
+    oaCachePut(w);
     if(byId.has(w.i)) return;
     byId.set(w.i, w); WORKS.push(w);
     (w.au || []).forEach(([aid]) => { if(!aid) return; if(!authorWorks.has(aid)) authorWorks.set(aid, []); authorWorks.get(aid).push(w.i); });
@@ -1388,19 +1448,37 @@ async function oaLoadField(fid, sf){
     const sid = await oaSubfieldId(sf);
     if(sid) flt += ',primary_topic.subfield.id:' + sid;
   }
-  const j = await oaGet('/works?filter=' + encodeURIComponent(flt) + '&sort=cited_by_count:desc&per-page=200&' + OA_SEL);
+  await oaCacheLoad().catch(() => {});
+  const fidS = String(fid);
+  const cached = Object.values(OA_CACHE).filter(w => String(w.f) === fidS && (!sf || w.sf === sf));
+  let j = null, err = null;
+  try{
+    j = await oaGet('/works?filter=' + encodeURIComponent(flt) + '&sort=cited_by_count:desc&per-page=200&' + OA_SEL);
+  }catch(e){ err = e; }
+  if(!j){
+    if(!cached.length) throw err;
+    oaClearLocal(); oaAdd(cached);
+    state.oaTotal = cached.length;
+    try{ toast('联网失败，先用本地缓存 ' + cached.length + ' 篇（' + err.message + '）'); }catch(_){}
+    return cached.length;
+  }
   const list = (j.results || []).map(oaToW);
   list.forEach(w => { if(!w.f) w.f = String(fid); if(sf) w.sf = sf; });
+  const have = new Set(list.map(w => w.i));
+  list.forEach(w => { const c0 = OA_CACHE[w.i]; if(c0 && w.a === undefined && c0.a !== undefined) w.a = c0.a; });
+  const extra = cached.filter(w => !have.has(w.i));
   oaClearLocal();
   oaAdd(list);
+  oaAdd(extra);
   state.oaTotal = (j.meta && j.meta.count) || list.length;
-  return list.length;
+  return list.length + extra.length;
 }
 const _oaFillP = {};
 function oaFillWork(w){
   if(_oaFillP[w.i]) return _oaFillP[w.i];
   _oaFillP[w.i] = oaGet('/works/' + w.i).then(o => {
     w.a = oaAbstract(o.abstract_inverted_index) || '';
+    oaCachePut(w);
     if(state.sel === w.i) renderDetail();
     return w.a;
   }).catch(e => { w.a = ''; console.log('oaFill', e.message); });
@@ -1466,12 +1544,15 @@ function oaKeyDlg(){
     + '<button id="keyAsk" class="fmbtn">邮箱领一个</button></div>'
     + '<div id="keyMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px;line-height:1.6"></div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+    + '<button id="keyCacheRst" class="fmbtn">清缓存</button>'
     + '<button id="keyClr" class="fmbtn">清空 Key</button>'
     + '<button id="keySave" class="fmbtn on">保存</button>'
     + '<button id="keyClose" class="fmbtn">关闭</button></div></div>';
   document.body.appendChild(d);
   const msg = t => { document.getElementById('keyMsg').textContent = t; };
   document.getElementById('keyIn').value = oaKey();
+  oaCacheLoad().then(() => { if(!document.getElementById('keyMsg').textContent) msg('本地已缓存 ' + oaCacheCount() + ' 篇联网下载的文献'); }).catch(()=>{});
+  document.getElementById('keyCacheRst').onclick = () => { oaCacheReset(); msg('本地缓存已清空'); };
   document.getElementById('keyClose').onclick = () => d.remove();
   document.getElementById('keySave').onclick = () => {
     const v = document.getElementById('keyIn').value.trim();
@@ -1510,6 +1591,7 @@ document.getElementById('fomode').onclick = () => {
 };
 document.getElementById('fvkey').onclick = oaKeyDlg;
 fvSyncOnlineBtn();
+oaCacheLoad().catch(() => {});
 
 async function _enterFocused(fid){
   if(onlineMode()){

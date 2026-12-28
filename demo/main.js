@@ -168,6 +168,46 @@ ipcMain.handle('file:save', async (_e, payload) => {
   } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 });
 
+// ---------- 联网下载缓存（自动存本地：userData/oa_cache.json） ----------
+const _oaCachePath = () => path.join(app.getPath('userData'), 'oa_cache.json');
+ipcMain.handle('oacache:load', async () => {
+  try { return JSON.parse(fs.readFileSync(_oaCachePath(), 'utf8')); } catch (e) { return {}; }
+});
+ipcMain.handle('oacache:save', async (_e, obj) => {
+  try {
+    const p = _oaCachePath();
+    fs.writeFileSync(p + '.tmp', JSON.stringify(obj || {}));
+    fs.renameSync(p + '.tmp', p);
+    return true;
+  } catch (e) { return false; }
+});
+ipcMain.handle('oacache:clear', async () => {
+  try { fs.unlinkSync(_oaCachePath()); return true; } catch (e) { return false; }
+});
+
+// ---------- 免费下载全文 PDF 到本地（Downloads/引脉文献） ----------
+ipcMain.handle('file:download', async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const url = String(p.url || '');
+    if (!/^https?:\/\//i.test(url)) return { ok: false, error: '链接不对' };
+    const dir = path.join(app.getPath('downloads'), '引脉文献');
+    fs.mkdirSync(dir, { recursive: true });
+    let fn = String(p.name || 'paper.pdf').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110);
+    if (!/\.pdf$/i.test(fn)) fn += '.pdf';
+    let fp = path.join(dir, fn), k = 1;
+    while (fs.existsSync(fp)) { fp = path.join(dir, fn.replace(/\.pdf$/i, '') + '_' + (++k) + '.pdf'); }
+    const res = await net.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } });
+    if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
+    if (buf.slice(0, 5).toString() !== '%PDF-') return { ok: false, error: '返回的不是 PDF（出版商拦了/是网页），可点 DOI 链接手动下' };
+    fs.writeFileSync(fp, buf);
+    return { ok: true, path: fp, bytes: buf.length };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('file:reveal', (_e, p) => { try { shell.showItemInFolder(String(p)); return true; } catch (e) { return false; } });
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
