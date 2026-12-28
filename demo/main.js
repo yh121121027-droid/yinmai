@@ -273,6 +273,21 @@ ipcMain.handle('file:savetranspdf', async (_e, payload) => {
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
+// ---------- 文库导入的 PDF 存档（userData/pdfstore），供后面整篇翻译 ----------
+ipcMain.handle('file:storepdf', async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const buf = Buffer.from(p.data || []);
+    if (buf.length < 5 || buf.slice(0, 5).toString() !== '%PDF-') return { ok: false, error: '不是 PDF' };
+    const dir = path.join(app.getPath('userData'), 'pdfstore');
+    fs.mkdirSync(dir, { recursive: true });
+    const nm = String(p.name || 'p').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').replace(/\.pdf$/i, '').slice(0, 60) || 'p';
+    const fp = path.join(dir, nm + '_' + Date.now().toString(36) + '.pdf');
+    fs.writeFileSync(fp, buf);
+    return { ok: true, path: fp };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();

@@ -1,5 +1,5 @@
 // preload.js —— 只暴露 OAuth 与原生认证核心需要的那几个通道
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('ymOAuth', {
   orcid: (p) => ipcRenderer.invoke('oauth:orcid', p),
@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('ymFile', {
   reveal: (p) => ipcRenderer.invoke('file:reveal', p),
   read: (p) => ipcRenderer.invoke('file:read', p),
   saveTransPdf: (p) => ipcRenderer.invoke('file:savetranspdf', p),
+  storePdf: (p) => ipcRenderer.invoke('file:storepdf', p),
+  pathForFile: (f) => { try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
   fetchBytes: (u) => ipcRenderer.invoke('file:fetchbytes', u),
 });
 
