@@ -783,8 +783,8 @@ function workHTML(w){
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
-  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button> ` : ''}<button class="libbtn" data-transfull="1">🌐 全文翻译成中文 PDF</button><div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div><div class="notice" id="transmsg">${w.zhpdf ? '译文已存：' + esc(w.zhpdf) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
-  ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新翻译' : 'AI 翻译'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
+  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>翻译（全文）</h3><button class="libbtn" data-transfull="1" style="font-weight:600;font-size:12.5px">🌐 全文翻译成中文 PDF（免费）</button><div class="notice" id="transmsg">${w.zhpdf ? '译文已存：' + esc(w.zhpdf) : '把整篇 PDF 逐段译成中文，存到原文件旁的 译文\ 子文件夹，并进「我的文库 · 译文」'}</div></div><div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button> ` : ''}<div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
+  ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新译摘要' : 'AI 译摘要'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>导出参考文献</h3><button class="libbtn" data-exp="gbt">GB/T 7714</button> <button class="libbtn" data-exp="bib">BibTeX</button> <button class="libbtn" data-exp="ris">RIS</button></div>
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
@@ -979,7 +979,7 @@ async function aiTranslate(w){
     w.zh = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
     if(w.oa) oaCachePut(w);
     if(state.sel === w.i) renderDetail();
-    autoZhPdf(w).catch(e => console.log('autoZhPdf', e && e.message));
+
   } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
 }
 function libPutZh(w){
@@ -2192,9 +2192,10 @@ function renderLibMain(){
   document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
   const box = document.getElementById('lvworks');
   box.innerHTML = L.works.length ? L.works.map(w =>
-      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
+  box.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.tr); if(w0) { try{ toast('开始全文翻译：' + (w0.t || '').slice(0, 30)); }catch(_){} pdfFullTranslate(w0); } });
   box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
   computeLibSims(L);
   drawLibMap(L);
@@ -2539,7 +2540,7 @@ async function importFiles(files){
           if(/\.pdf$/i.test(k)) items.push({name: k.split('/').pop(), buf: await zf.async('arraybuffer')});
           else if(/\.(txt|md)$/i.test(k)) items.push({name: k.split('/').pop(), text: await zf.async('string')});
         }
-      } else if(/\.pdf$/i.test(nm)){ items.push({name: nm, buf: await f.arrayBuffer()}); }
+      } else if(/\.pdf$/i.test(nm)){ items.push({name: nm, buf: await f.arrayBuffer(), file: f}); }
       else if(/\.(txt|md)$/i.test(nm)){ items.push({name: nm, text: await f.text()}); }
     }catch(err){ console.log('read fail', nm, err); }
   }
@@ -2548,12 +2549,20 @@ async function importFiles(files){
   for(const it of items){
     try{
       let text = it.text || '', meta = {};
+      let pdfLocal = '';
+      if(it.buf && window.ymFile && window.ymFile.pathForFile && it.file){
+        try{ const pp = window.ymFile.pathForFile(it.file); if(pp && /\.pdf$/i.test(pp)) pdfLocal = pp; }catch(e){}
+      }
+      if(!pdfLocal && it.buf && window.ymFile && window.ymFile.storePdf){
+        try{ const st = await window.ymFile.storePdf({ name: it.name, data: it.buf }); if(st && st.ok) pdfLocal = st.path; }catch(e){}
+      }
       if(!text){ const r = await readPdfText(it.buf); text = r.text; meta = r.meta; }
       const g = guessPaper(text, meta, it.name);
       const w = { i:'PDF_' + Date.now().toString(36) + Math.floor(Math.random()*1e6).toString(36),
         t: g.title || it.name, y: g.year || 0, c: 0, v: '', f: '', sf: '', tpid: '', doi: g.doi || '',
         a: g.abstract || '', ab: g.abstract ? 1 : 0,
         au: g.authors.map(n => ['', n]), r: [], ce: [], s: [], rt: g.refs || [], src: it.name };
+      if(pdfLocal) w.pdfLocal = pdfLocal;
       const cl = classifyWork(w);
       if(cl){ w.f = cl.fid || ''; w.sf = cl.sf; }
       if(libAddWork(L, w)) ok++; else bad++;
