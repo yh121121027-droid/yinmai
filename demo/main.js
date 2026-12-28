@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, ipcMain, net } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, net, dialog } = require('electron');
 const oauth = require('./oauth');
 // 让 OAuth 的 HTTP 走 Chromium 网络栈（会用系统代理，GitHub 才连得上）
 try { oauth.setFetch((u, opt) => net.fetch(u, opt)); } catch (e) {}
@@ -153,6 +153,19 @@ ipcMain.handle('oauth:config', () => {
     try { if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {}
   }
   return null;
+});
+
+// ---------- 保存文件（导出参考文献等） ----------
+ipcMain.handle('file:save', async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const opts = { defaultPath: p.name || 'export.txt', filters: p.filters || undefined };
+    const win = BrowserWindow.getFocusedWindow();
+    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, String(p.text || ''), 'utf8');
+    return { ok: true, path: r.filePath };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 });
 
 app.whenReady().then(() => {

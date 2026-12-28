@@ -16,3 +16,7 @@ contextBridge.exposeInMainWorld('ymAuth', {
   seal: (s) => ipcRenderer.sendSync('auth:seal', s),
   open: (s) => ipcRenderer.sendSync('auth:open', s),
 });
+
+contextBridge.exposeInMainWorld('ymFile', {
+  save: (p) => ipcRenderer.invoke('file:save', p),
+});

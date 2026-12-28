@@ -312,6 +312,13 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
         <div id="lvacts" class="lvrow">
           <button id="lvgraph" class="libbtn">打开知识图谱</button>
           <button id="lvimport" class="libbtn">导入 PDF / ZIP</button>
+          <button id="lvexport" class="libbtn">导出参考文献</button>
+          <select id="lvexfmt" class="libbtn" style="padding:3px 6px" title="导出格式">
+            <option value="gbt">GB/T 7714</option>
+            <option value="bib">BibTeX</option>
+            <option value="ris">RIS</option>
+          </select>
+          <label style="font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:3px"><input type="checkbox" id="lvselall"/>全选</label>
           <button id="lvrename" class="libbtn">改名</button>
           <button id="lvdel" class="libbtn">删除文库</button>
           <input type="file" id="lvfile" multiple accept=".pdf,.zip,.txt,.md" style="display:none"/>
@@ -384,6 +391,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 <script src="data.js"></script>
 <script src="data/fields_index.js"></script>
 <script src="data/journals_index.js"></script>
+<script src="data/subfield_terms.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="lib/pdf.min.js"></script>
 <script>
@@ -1551,11 +1559,12 @@ function renderLibMain(){
   const c = document.getElementById('lvcontent'), e = document.getElementById('lvempty');
   if(!L){ c.style.display = 'none'; e.style.display = 'block'; return; }
   e.style.display = 'none'; c.style.display = 'block';
+  autoClassifyLib(L);
   document.getElementById('lvname').textContent = L.name;
   document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
   const box = document.getElementById('lvworks');
   box.innerHTML = L.works.length ? L.works.map(w =>
-      '<div class="lvw" data-i="' + w.i + '"><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
   box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
@@ -1658,6 +1667,23 @@ document.getElementById('lvdel').onclick = async () => {
   saveLibs(); renderLibList(); renderLibMain();
 };
 document.getElementById('lvgraph').onclick = () => { const L = libById(libSel); if(L) openLibGraph(L.id); };
+document.getElementById('lvselall').onchange = (e) => {
+  document.querySelectorAll('#lvworks .lvchk').forEach(c => { c.checked = e.target.checked; });
+};
+document.getElementById('lvexport').onclick = async () => {
+  const L = libById(libSel); if(!L) return;
+  const sel = [...document.querySelectorAll('#lvworks .lvchk:checked')].map(el => el.dataset.i);
+  if(!sel.length){ toast('先在左边勾选要导出的文献'); return; }
+  const fmt = document.getElementById('lvexfmt').value;
+  const set = new Set(sel);
+  const list = L.works.filter(w => set.has(w.i));
+  const text = exportRefs(list, fmt);
+  const ext = fmt === 'bib' ? 'bib' : (fmt === 'ris' ? 'ris' : 'txt');
+  if(!(window.ymFile && window.ymFile.save)){ toast('当前环境不支持保存对话框'); return; }
+  const r = await window.ymFile.save({ name: L.name + '.' + ext, text });
+  if(r && r.ok) toast('已导出 ' + list.length + ' 篇 → ' + r.path);
+  else if(r && !r.canceled) toast('导出失败：' + (r.error || ''));
+};
 document.getElementById('lvimport').onclick = () => { if(!libById(libSel)){ toast('先建一个文库'); return; } document.getElementById('lvfile').click(); };
 document.getElementById('lvfile').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; if(fs.length) await importFiles(fs); };
 
@@ -1680,6 +1706,76 @@ async function addCurrentToLib(){
   if(libAddWork(L, copy)) toast('已加入「' + L.name + '」');
   else toast('「' + L.name + '」里已经有这篇了');
   if(document.getElementById('libview').style.display === 'flex'){ renderLibList(); renderLibMain(); }
+}
+
+/* ---------- 自动分类：按细分领域关键词把文献归到「领域/细分领域」 ---------- */
+let _sf2fid = null;
+function _sfIndex(){
+  if(_sf2fid) return _sf2fid;
+  _sf2fid = {};
+  const F = window.YM_FIELDS || {list: []};
+  for(const f of F.list){ for(const s of (f.subs || [])){ if(!_sf2fid[s.name]) _sf2fid[s.name] = {fid: f.id, zh: s.zh || s.name}; } }
+  return _sf2fid;
+}
+function sfZh(sf){ const it = _sfIndex()[sf]; return it ? (it.zh || sf) : sf; }
+function classifyWork(w){
+  const T = window.YM_SF_TERMS; if(!T) return null;
+  const txt = ((w.t || '') + ' ' + (w.a || '').slice(0, 600) + ' ' + (w.v || '')).toLowerCase();
+  const toks = new Set(txt.split(/[^a-z0-9\u4e00-\u9fff]+/).filter(x => x.length >= 3));
+  if(!toks.size) return null;
+  let best = '', bs = 0;
+  for(const sf in T){
+    let s = 0;
+    for(const tk of T[sf]) if(toks.has(tk)) s++;
+    if(s > bs){ bs = s; best = sf; }
+  }
+  if(!best || bs < 2) return null;
+  const ix = _sfIndex()[best];
+  return { sf: best, fid: ix ? ix.fid : '', score: bs };
+}
+function autoClassifyLib(L){
+  if(!L) return 0;
+  let n = 0;
+  for(const w of L.works){
+    if(w.sf) continue;
+    const c = classifyWork(w);
+    if(c){ w.sf = c.sf; if(!w.f && c.fid) w.f = c.fid; n++; }
+  }
+  if(n) saveLibs();
+  return n;
+}
+
+/* ---------- 参考文献导出（GB/T 7714 / BibTeX / RIS） ---------- */
+function _au(w){ return (w.au || []).map(a => a[1]).filter(Boolean); }
+function fmtGBT(w){
+  const au = _au(w);
+  const a = au.length > 3 ? au.slice(0, 3).join(', ') + ', 等' : au.join(', ');
+  const t = String(w.t || '').replace(/\s+/g, ' ').trim();
+  const v = w.v ? esc0(w.v) + ', ' : '';
+  const y = w.y || '';
+  const doi = w.doi ? ' DOI: ' + w.doi + '.' : '';
+  return (a ? a + '. ' : '') + t + '[J]. ' + v + y + '.' + doi;
+}
+function esc0(s){ return String(s || '').replace(/\s+/g, ' ').trim(); }
+function fmtBib(w){
+  const au = _au(w).join(' and ');
+  const key = String(w.i || 'ref').replace(/[^A-Za-z0-9_]/g, '') + '_' + (w.y || '');
+  const rows = [['author', au], ['title', w.t || ''], ['journal', w.v || ''], ['year', w.y || ''], ['doi', w.doi || '']].filter(x => x[1]);
+  return '@article{' + key + ',\n' + rows.map(([k, v]) => '  ' + k + ' = {' + String(v).replace(/[{}]/g, '') + '},').join('\n') + '\n}';
+}
+function fmtRIS(w){
+  const L = ['TY  - JOUR', 'TI  - ' + (w.t || '')];
+  for(const a of _au(w)) L.push('AU  - ' + a);
+  if(w.y) L.push('PY  - ' + w.y);
+  if(w.v) L.push('JO  - ' + w.v);
+  if(w.doi) L.push('DO  - ' + w.doi);
+  L.push('ER  - ');
+  return L.join('\n');
+}
+function exportRefs(list, fmt){
+  if(fmt === 'bib') return list.map(fmtBib).join('\n\n') + '\n';
+  if(fmt === 'ris') return list.map(fmtRIS).join('\n\n') + '\n';
+  return list.map((w, i) => (i + 1) + '. ' + fmtGBT(w)).join('\n') + '\n';
 }
 
 function computeLibSims(L){
@@ -1830,6 +1926,8 @@ async function importFiles(files){
         t: g.title || it.name, y: g.year || 0, c: 0, v: '', f: '', sf: '', tpid: '', doi: g.doi || '',
         a: g.abstract || '', ab: g.abstract ? 1 : 0,
         au: g.authors.map(n => ['', n]), r: [], ce: [], s: [], rt: g.refs || [], src: it.name };
+      const cl = classifyWork(w);
+      if(cl){ w.f = cl.fid || ''; w.sf = cl.sf; }
       if(libAddWork(L, w)) ok++; else bad++;
     }catch(err){ bad++; badNames.push(it.name); console.log('parse fail', it.name, err); }
   }
