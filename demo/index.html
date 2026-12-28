@@ -382,6 +382,8 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <input id="fjsearch" placeholder="搜期刊名…" style="display:none"/>
       <button id="fvback" class="fmbtn" style="display:none">← 返回领域</button>
       <button id="btnlib2" class="fmbtn">我的文库</button>
+      <button id="fomode" class="fmbtn" title="联网(OpenAlex 全库) / 本地 40 万篇">本地</button>
+      <button id="fvkey" class="fmbtn" title="OpenAlex API Key">Key</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
       <button id="btnlogout" class="fmbtn">退出</button>
     </span>
@@ -397,6 +399,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 <script>
 "use strict";
 const WORKS = KB.works, META = KB.meta;
+const _F_SNAP = JSON.parse(JSON.stringify(window.YM_FIELDS || {}));
 const byId = new Map();
 WORKS.forEach(w => byId.set(w.i, w));
 const authorWorks = new Map();
@@ -726,7 +729,7 @@ function renderDetail(){
   if(!state.sel){ el.innerHTML = overviewHTML(); bindDetail(); return; }
   const w = byId.get(state.sel);
   el.innerHTML = workHTML(w);
-  if(w && w.a === undefined && w.ab) ensureAbsLoaded(w);
+  if(w && w.a === undefined){ if(w.oa) oaFillWork(w); else if(w.ab) ensureAbsLoaded(w); }
   bindDetail();
 }
 function overviewHTML(){
@@ -851,8 +854,32 @@ function searchHits(qs){
   return hit.concat(fuzzy).slice(0, 15);
 }
 qel.addEventListener('input', () => {
-  const v = qel.value.trim().toLowerCase();
+  const raw = qel.value.trim();
+  const v = raw.toLowerCase();
   if(!v){ qres.style.display='none'; return; }
+  if(onlineMode()){
+    qres.style.display='block';
+    qres.innerHTML = '<div class="qi"><span>联网搜索中…</span></div>';
+    clearTimeout(_oaSearchT);
+    _oaSearchT = setTimeout(async () => {
+      try{
+        const j = await oaGet('/works?search=' + encodeURIComponent(raw) + '&per-page=15&sort=cited_by_count:desc&' + OA_SEL);
+        _oaHits = (j.results || []).map(oaToW);
+        if(qel.value.trim() !== raw) return;
+        qres.innerHTML = _oaHits.length ? _oaHits.map((w, k) =>
+            `<div class="qi" data-k="${k}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)}${w.v ? ' · ' + esc(w.v) : ''}${w.doi ? ' · ' + esc(w.doi) : ''}</span></div>`).join('')
+          : '<div class="qi"><span>没有匹配</span></div>';
+        qres.querySelectorAll('.qi[data-k]').forEach(el => el.onclick = () => {
+          const w = _oaHits[+el.dataset.k];
+          qres.style.display='none'; qel.value='';
+          oaAdd([w]); addAndSelect(w.i);
+        });
+      }catch(e){
+        qres.innerHTML = '<div class="qi"><span>联网搜索失败：' + esc((e && e.message) || String(e)) + '</span></div>';
+      }
+    }, 260);
+    return;
+  }
   const hits = searchHits(v);
   qres.innerHTML = hits.length ? hits.map(w =>
       `<div class="qi" data-i="${w.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)} · 相似 ${Math.round((w._sc||0)*100)}%${w.doi ? ' · ' + esc(w.doi) : ''}</span></div>`).join('')
@@ -897,7 +924,7 @@ document.querySelectorAll('.tabs button').forEach(b => {
 const loginEl = document.getElementById('login');
 const fieldviewEl = document.getElementById('fieldview');
 function showLogin(){ loginEl.style.display='flex'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='none'; }
-function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); if(_pendingLib){ _pendingLib = false; openLibView(); } }
+function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); try{ fvSyncOnlineBtn(); _oaMaybeCounts(); }catch(e){} if(_pendingLib){ _pendingLib = false; openLibView(); } }
 function showApp(){ stopFmAnim(); loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
 
 /* ---------- 账号：真注册 / 真密码（PBKDF2-SHA256 加盐哈希）/ 真校验 ---------- */
@@ -1178,8 +1205,9 @@ function drawFieldMap(){
   }
   if(!items.length) return;
   const maxN = Math.max.apply(null, items.map(x=>x.n));
+  const _oaRel = (typeof onlineMode === 'function' && onlineMode()) && fmState.mode === 'fields';
   items.forEach(it => {
-    it.r = (it.kind === 'field') ? (18 + Math.sqrt(it.n) * 0.20) : (12 + 40 * Math.sqrt(it.n / maxN));
+    it.r = (it.kind === 'field') ? (_oaRel ? (20 + 46 * Math.sqrt(it.n / (maxN || 1))) : (18 + Math.sqrt(it.n) * 0.20)) : (12 + 40 * Math.sqrt(it.n / maxN));
     it.fs = it.kind === 'field' ? 14 : (it.kind === 'sub' ? 12.5 : 12.5);
     it.tr = it.kind === 'field' ? 16 : (it.kind === 'sub' ? 13 : 16);
     it.nm = it.label.length > it.tr ? it.label.slice(0, it.tr) + '…' : it.label;
@@ -1236,7 +1264,7 @@ function drawFieldMap(){
     t2.setAttribute('paint-order', 'stroke'); t2.setAttribute('stroke', '#ffffff'); t2.setAttribute('stroke-width', '3');
     gg.appendChild(t2);
     ballDraggable(svgMap, gg, () => {
-      if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); }
+      if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); _oaMaybeCounts(); }
       else if(it.kind === 'sub'){ enterFieldSub(it.fid, it.sf); }
       else { enterJournal(it.jname, it.fmap); }
     });
@@ -1276,13 +1304,220 @@ function drawFieldMap(){
     }
   }
 }
-document.getElementById('fmode_field').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); };
+document.getElementById('fmode_field').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
 document.getElementById('fmode_journal').onclick = () => { fmState = {mode:'journals', fid:null, q:''}; drawFieldMap(); };
-document.getElementById('fvback').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); };
+document.getElementById('fvback').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
 document.getElementById('fjsearch').oninput = e => { fmState.q = e.target.value.trim(); drawFieldMap(); };
 
+
+/* ================= 联网模式：OpenAlex 官方接口 ================= */
+const OA_BASE = 'https://api.openalex.org';
+const OA_SEL = 'select=id,title,publication_year,cited_by_count,doi,primary_location,authorships,primary_topic,referenced_works,related_works,type';
+function oaKey(){ return localStorage.getItem('ym_oa_key') || ''; }
+function onlineMode(){ const m = localStorage.getItem('ym_mode'); return m ? (m === 'online') : !!oaKey(); }
+let _oaSearchT = null, _oaHits = [], _fmCountTried = {}, _oaSubMap = null;
+function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m); try{ toast('联网：' + m); }catch(_){} }
+async function oaGet(path){
+  const k = oaKey();
+  const u = OA_BASE + path + (k ? ((path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(k)) : '');
+  const r = await fetch(u);
+  if(!r.ok){
+    let t = ''; try{ t = await r.text(); }catch(e){}
+    if(r.status === 403 && t.indexOf('key_not_activated') >= 0) throw new Error('key 还没激活，去邮箱点一下确认链接');
+    if(r.status === 429) throw new Error('今天的额度用完了（429）');
+    throw new Error('HTTP ' + r.status);
+  }
+  return r.json();
+}
+function oaAbstract(inv){
+  if(!inv) return '';
+  const pos = [];
+  for(const k in inv){ const a = inv[k] || []; for(let i = 0; i < a.length; i++) pos[a[i]] = k; }
+  return pos.join(' ').replace(/\s+/g, ' ').trim();
+}
+function oaToW(o){
+  const id = String(o.id || '').replace('https://openalex.org/', '');
+  const pt = o.primary_topic || {}, fl = pt.field || {}, sb = pt.subfield || {};
+  const loc = o.primary_location || {}, src = loc.source || {};
+  const au = (o.authorships || []).slice(0, 12).map(a => {
+    const a0 = a.author || {};
+    return [String(a0.id || '').replace('https://openalex.org/', ''), a0.display_name || ''];
+  });
+  const hasAbs = !!o.abstract_inverted_index;
+  const ab = hasAbs ? oaAbstract(o.abstract_inverted_index) : undefined;
+  return {
+    i: id, t: o.title || o.display_name || '(无标题)', y: o.publication_year || 0, c: o.cited_by_count || 0,
+    v: src.display_name || '', doi: String(o.doi || '').replace('https://doi.org/', ''),
+    f: String(fl.id || '').replace('https://openalex.org/fields/', ''), sf: sb.display_name || '',
+    tpid: String(pt.id || '').replace('https://openalex.org/topics/', ''), a: ab, ab: ab ? 1 : 0,
+    au: au,
+    r: (o.referenced_works || []).map(x => String(x).replace('https://openalex.org/', '')),
+    s: (o.related_works || []).map(x => [String(x).replace('https://openalex.org/', ''), 0.6]),
+    ce: [], oa: 1
+  };
+}
+function oaClearLocal(){ WORKS.length = 0; byId.clear(); authorWorks.clear(); loadedFids.clear(); state.graphIds.clear(); }
+function oaAdd(list){
+  list.forEach(w => {
+    if(byId.has(w.i)) return;
+    byId.set(w.i, w); WORKS.push(w);
+    (w.au || []).forEach(([aid]) => { if(!aid) return; if(!authorWorks.has(aid)) authorWorks.set(aid, []); authorWorks.get(aid).push(w.i); });
+    if(w.y){ minY = Math.min(minY, w.y); maxY = Math.max(maxY, w.y); }
+  });
+  updateCountLabels();
+}
+async function oaSubfieldId(name){
+  const key = String(name || '').toLowerCase();
+  if(!_oaSubMap){
+    _oaSubMap = new Map();
+    for(let p = 1; p <= 3; p++){
+      const j = await oaGet('/subfields?per-page=200&page=' + p);
+      const rs = j.results || [];
+      rs.forEach(s0 => _oaSubMap.set(String(s0.display_name || '').toLowerCase(), String(s0.id || '').replace('https://openalex.org/subfields/', '')));
+      if(rs.length < 200) break;
+    }
+  }
+  if(_oaSubMap.has(key)) return _oaSubMap.get(key);
+  const j = await oaGet('/subfields?search=' + encodeURIComponent(name));
+  const s0 = (j.results || [])[0];
+  return s0 ? String(s0.id || '').replace('https://openalex.org/subfields/', '') : '';
+}
+async function oaLoadField(fid, sf){
+  let flt = 'primary_topic.field.id:' + fid;
+  if(sf){
+    const sid = await oaSubfieldId(sf);
+    if(sid) flt += ',primary_topic.subfield.id:' + sid;
+  }
+  const j = await oaGet('/works?filter=' + encodeURIComponent(flt) + '&sort=cited_by_count:desc&per-page=200&' + OA_SEL);
+  const list = (j.results || []).map(oaToW);
+  list.forEach(w => { if(!w.f) w.f = String(fid); if(sf) w.sf = sf; });
+  oaClearLocal();
+  oaAdd(list);
+  state.oaTotal = (j.meta && j.meta.count) || list.length;
+  return list.length;
+}
+const _oaFillP = {};
+function oaFillWork(w){
+  if(_oaFillP[w.i]) return _oaFillP[w.i];
+  _oaFillP[w.i] = oaGet('/works/' + w.i).then(o => {
+    w.a = oaAbstract(o.abstract_inverted_index) || '';
+    if(state.sel === w.i) renderDetail();
+    return w.a;
+  }).catch(e => { w.a = ''; console.log('oaFill', e.message); });
+  return _oaFillP[w.i];
+}
+function fvSyncOnlineBtn(){
+  const b = document.getElementById('fomode');
+  if(!b) return;
+  const on = onlineMode();
+  b.textContent = on ? '联网' : '本地';
+  b.classList.toggle('on', on);
+  b.title = on ? '当前：联网（OpenAlex 全库）· 点击切回本地 40 万篇' : '当前：本地 40 万篇 · 点击切到联网（OpenAlex 全库）';
+}
+async function _oaMaybeCounts(){
+  if(!onlineMode()) return;
+  const F = window.YM_FIELDS; if(!F) return;
+  try{
+    if(fmState.mode === 'fields'){
+      if(_fmCountTried.f) return;
+      _fmCountTried.f = 1;
+      const j = await oaGet('/works?group_by=primary_topic.field.id&per-page=200');
+      let hit = 0;
+      (j.group_by || []).forEach(g => {
+        const fid = String(g.key || '').split('/').pop();
+        const f = (F.list || []).find(x => x.id === fid);
+        if(f && g.count){ f.n = g.count; hit++; }
+      });
+      if(hit) drawFieldMap();
+    } else if(fmState.mode === 'subs'){
+      const k = 's' + fmState.fid;
+      if(_fmCountTried[k]) return;
+      _fmCountTried[k] = 1;
+      const j = await oaGet('/works?filter=' + encodeURIComponent('primary_topic.field.id:' + fmState.fid) + '&group_by=primary_topic.subfield.id&per-page=200');
+      const f = (F.list || []).find(x => x.id === fmState.fid);
+      if(!f){ _fmCountTried[k] = 0; return; }
+      const mp = new Map((j.group_by || []).map(g => [String(g.key_display_name || '').toLowerCase(), g.count]));
+      (f.subs || []).forEach(s0 => { const c = mp.get(String(s0.name || '').toLowerCase()); if(c) s0.n = c; });
+      const all = (j.group_by || []).reduce((a, g) => a + (g.count || 0), 0);
+      if(all) f.n = all;
+      drawFieldMap();
+    }
+  }catch(e){ _fmCountTried = {}; console.log('OA counts:', e.message); }
+}
+function oaSetMode(on){
+  localStorage.setItem('ym_mode', on ? 'online' : 'local');
+  if(!on) window.YM_FIELDS = JSON.parse(JSON.stringify(_F_SNAP));
+  _fmCountTried = {};
+  fvSyncOnlineBtn();
+  if(document.getElementById('fieldview').style.display !== 'none'){ drawFieldMap(); _oaMaybeCounts(); }
+  try{ toast(on ? '联网模式：走 OpenAlex 全库' : '本地模式：本地 40 万篇'); }catch(_){}
+}
+function oaKeyDlg(){
+  let d = document.getElementById('keydlg');
+  if(d) d.remove();
+  d = document.createElement('div'); d.id = 'keydlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:120';
+  d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px 22px;width:440px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">OpenAlex API Key</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">联网模式走 OpenAlex 官方接口（全库 3 亿篇）。免费 key 每天 $1 额度，个人用足够。已有 key 直接粘贴；没有就填邮箱领一个，收到邮件点确认链接后生效。</div>'
+    + '<input id="keyIn" placeholder="粘贴 API Key" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<div style="display:flex;gap:8px;margin-bottom:8px">'
+    + '<input id="keyMail" placeholder="你的邮箱（一键领 key 用）" style="flex:1;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;font-size:13px"/>'
+    + '<button id="keyAsk" class="fmbtn">邮箱领一个</button></div>'
+    + '<div id="keyMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px;line-height:1.6"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+    + '<button id="keyClr" class="fmbtn">清空 Key</button>'
+    + '<button id="keySave" class="fmbtn on">保存</button>'
+    + '<button id="keyClose" class="fmbtn">关闭</button></div></div>';
+  document.body.appendChild(d);
+  const msg = t => { document.getElementById('keyMsg').textContent = t; };
+  document.getElementById('keyIn').value = oaKey();
+  document.getElementById('keyClose').onclick = () => d.remove();
+  document.getElementById('keySave').onclick = () => {
+    const v = document.getElementById('keyIn').value.trim();
+    if(!v){ msg('先粘贴或领一个 key'); return; }
+    localStorage.setItem('ym_oa_key', v);
+    if(localStorage.getItem('ym_mode') !== 'local') localStorage.setItem('ym_mode', 'online');
+    _fmCountTried = {}; fvSyncOnlineBtn(); d.remove();
+    try{ toast('已保存 Key' + (onlineMode() ? '（联网模式）' : '（当前本地模式）')); }catch(_){}
+  };
+  document.getElementById('keyClr').onclick = () => {
+    localStorage.removeItem('ym_oa_key'); _fmCountTried = {};
+    document.getElementById('keyIn').value = ''; fvSyncOnlineBtn(); msg('已清空');
+  };
+  document.getElementById('keyAsk').onclick = async () => {
+    const em = document.getElementById('keyMail').value.trim();
+    if(!em || em.indexOf('@') < 1){ msg('先填能收信的邮箱'); return; }
+    msg('正在领 key…');
+    try{
+      const r = await fetch(OA_BASE + '/api-keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em, agent: '引脉' }) });
+      let j = {}; try{ j = await r.json(); }catch(e){}
+      if(r.status === 201 && j.api_key){
+        document.getElementById('keyIn').value = j.api_key;
+        msg('拿到 key 了（已填在上面）。去 ' + em + ' 收邮件，点一下确认链接，再回来点「保存」。');
+      } else if(r.status === 409){
+        msg(j.message || j.error || '这个邮箱已经领过 key 或有激活待确认（去邮箱点链接，或到 openalex.org/settings/api 取）。');
+      } else {
+        msg('（' + r.status + '）' + (j.message || j.error || '没领到，换个邮箱或去 openalex.org 注册'));
+      }
+    }catch(e){ msg('请求失败：' + e.message); }
+  };
+}
+document.getElementById('fomode').onclick = () => {
+  const on = onlineMode();
+  if(!on && !oaKey()){ oaKeyDlg(); return; }
+  oaSetMode(!on);
+};
+document.getElementById('fvkey').onclick = oaKeyDlg;
+fvSyncOnlineBtn();
+
 async function _enterFocused(fid){
-  try{ await loadShard(fid); }catch(e){ console.log(e); }
+  if(onlineMode()){
+    try{ await oaLoadField(fid, state.sf || ''); }
+    catch(e){ oaToastErr(e); try{ await loadShard(fid); }catch(_){} }
+  } else {
+    try{ await loadShard(fid); }catch(e){ console.log(e); }
+  }
   state.graphIds.clear();
   poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
   state.sel = null; rebuildGraph(); renderDetail(); renderSide();
