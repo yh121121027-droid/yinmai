@@ -729,6 +729,7 @@ function updateHighlight(){
 function select(id){
   state.sel = id;
   try{ pdfPreviewSync(); }catch(e){ console.log('pdfPreview', e); }
+  try{ const _wp = byId.get(id); if(_wp && isPaperWork(_wp) && (_wp.pdfLocal || _wp.pdf)) pdfAutoMeta(_wp); }catch(e){ console.log('pdfAutoMeta', e); }
   if(!state.graphIds.has(id)) { /* 已在图上；若从列表点进来则先加入 */ }
   renderDetail(); updateHighlight();
   srvExpand(id);
@@ -782,9 +783,10 @@ function workHTML(w){
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
-  ${w.pdf ? `<div class="sec"><h3>全文 PDF（开放获取）</h3><button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button><div class="notice" id="pdfmsg"></div></div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
+  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button>` : ''}<div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
   ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新翻译' : 'AI 翻译'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
+  <div class="sec"><h3>导出参考文献</h3><button class="libbtn" data-exp="gbt">GB/T 7714</button> <button class="libbtn" data-exp="bib">BibTeX</button> <button class="libbtn" data-exp="ris">RIS</button></div>
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
     ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
   </div>
@@ -873,6 +875,37 @@ async function pdfPreviewShow(w){
     if(_pdfCurId === w.i) body.innerHTML = '<div style="padding:10px;color:#b45309;font-size:12px">预览没取到：' + esc((e && e.message) || String(e)) + '</div>';
   }
 }
+/* ---------- 从 PDF 自动识别题录（标题/DOI/作者/年份/摘要），供导出 ---------- */
+async function pdfAutoMeta(w){
+  if(!w || !w.i || w._mt) return;
+  if(!(w.pdfLocal || w.pdf)) return;
+  w._mt = 1;
+  try{
+    const u8 = await pdfBytesFor(w);
+    const r = await readPdfText(u8.slice());
+    const g = guessPaper(r.text, r.meta, w.t || '');
+    const pm = { t: g.title || '', doi: g.doi || '', au: (g.authors || []).slice(0, 12), y: g.year || 0, abs: (g.abstract || '').slice(0, 800) };
+    w.pmeta = pm;
+    if(g.doi && !w.doi) w.doi = g.doi;
+    if(g.title && (!w.t || /^\(无标题\)$/.test(w.t))) w.t = g.title;
+    if(g.year && !w.y) w.y = g.year;
+    if((!w.au || !w.au.length) && g.authors && g.authors.length) w.au = g.authors.slice(0, 12).map((nm, k) => ['P' + k, nm]);
+    if((!w.a || !w.a.length) && g.abstract) w.a = g.abstract;
+    if(w.oa) oaCachePut(w);
+    if(state.sel === w.i) renderDetail();
+    return pm;
+  }catch(e){ console.log('pdfAutoMeta', e && e.message); }
+}
+async function exportOne(w, fmt){
+  if(!w) return;
+  const text = exportRefs([w], fmt);
+  try{
+    if(!(window.ymFile && window.ymFile.save)){ try{ await navigator.clipboard.writeText(text); toast('已复制到剪贴板'); }catch(e){} return; }
+    const ext = fmt === 'bib' ? 'bib' : (fmt === 'ris' ? 'ris' : 'txt');
+    const r = await window.ymFile.save({ name: (w.i || 'ref') + '.' + ext, text });
+    if(r && r.ok) toast('已导出：' + r.path);
+  }catch(e){ toast('导出没成：' + ((e && e.message) || e)); }
+}
 function aiCfg(){ try{ return JSON.parse(localStorage.getItem('ym_ai_cfg') || '{}') || {}; }catch(e){ return {}; } }
 let _aiChat = (p) => (window.ymAI && window.ymAI.chat) ? window.ymAI.chat(p) : Promise.resolve({ ok: false, error: '这个版本没带 AI 通道' });
 function aiDlg(){
@@ -948,6 +981,7 @@ function bindDetail(){
   document.querySelectorAll('#detail [data-addlib]').forEach(el => el.onclick = () => addCurrentToLib());
   document.querySelectorAll('#detail [data-pdf]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) oaDownloadPdf(w); });
   document.querySelectorAll('#detail [data-zh]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) aiTranslate(w); });
+  document.querySelectorAll('#detail [data-exp]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) exportOne(w, el.dataset.exp); });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
