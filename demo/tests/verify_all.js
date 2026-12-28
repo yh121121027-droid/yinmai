@@ -11,7 +11,7 @@
   ck('journals', J.length);
 
   // 1) 登录 → 领域地图
-  document.querySelector('.loginbtn[data-m="github"]').click();
+  document.querySelector('.loginbtn[data-m="github"]').click(); document.getElementById('loginInput').value='octocat'; document.getElementById('loginGo').click(); await new Promise(r=>setTimeout(r,400));
   ck('login_ok', document.getElementById('fieldview').style.display === 'flex');
   ck('fballs', document.querySelectorAll('#fmapsvg .fball').length);
 

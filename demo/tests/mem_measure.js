@@ -2,7 +2,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const mb = () => Math.round(performance.memory.usedJSHeapSize / 1e6);
   const o = {before: mb()};
-  document.querySelector('.loginbtn[data-m="github"]').click();
+  document.querySelector('.loginbtn[data-m="github"]').click(); document.getElementById('loginInput').value='octocat'; document.getElementById('loginGo').click(); await new Promise(r=>setTimeout(r,400));
   await sleep(200);
   o.afterLogin = mb();
   await enterFieldSub('27', '');

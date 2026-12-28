@@ -1,6 +1,6 @@
 (async () => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  document.querySelector('.loginbtn[data-m="github"]').click();
+  document.querySelector('.loginbtn[data-m="github"]').click(); document.getElementById('loginInput').value='octocat'; document.getElementById('loginGo').click(); await new Promise(r=>setTimeout(r,400));
   document.getElementById('fmode_journal').click();
   const inp = document.getElementById('fjsearch');
   inp.value = 'Cancer Research';

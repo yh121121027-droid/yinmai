@@ -4,7 +4,7 @@
   window.addEventListener('error', e => o.errs.push(String(e.message).slice(0, 160)));
   localStorage.clear(); LIBS.length = 0; libSel = null;
 
-  document.querySelector('.loginbtn[data-m="github"]').click();
+  document.querySelector('.loginbtn[data-m="github"]').click(); document.getElementById('loginInput').value='octocat'; document.getElementById('loginGo').click(); await new Promise(r=>setTimeout(r,400));
   document.getElementById('btnlib2').click();
   o.libview = document.getElementById('libview').style.display;
 

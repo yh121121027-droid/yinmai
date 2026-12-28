@@ -32,7 +32,7 @@
       "icon": "icon.ico",
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -43,7 +43,15 @@
       "artifactName": "yinmai-${version}-portable.exe"
     },
     "compression": "normal",
-    "asar": true
+    "asar": true,
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "引脉",
+      "artifactName": "yinmai-${version}-setup.exe"
+    }
   },
   "dependencies": {
     "jszip": "^3.10.2",

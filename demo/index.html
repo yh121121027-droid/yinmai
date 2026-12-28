@@ -240,6 +240,8 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 .xball:hover circle{stroke:none;transform:scale(1.05);transform-origin:center;transform-box:fill-box}
 .node circle{stroke:none;transition:transform .12s ease}
 .node:hover circle{transform:scale(1.05);transform-origin:center;transform-box:fill-box}
+#loginMsg{color:#C20C0C;font-size:12px;margin-top:6px;min-height:16px}
+#loginExtra{font-size:12px;margin-top:8px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -333,17 +335,20 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
     </div>
     <div class="lgform">
       <h2>登录</h2>
-      <p class="sub">选择一种方式开始</p>
+      <p class="sub">用账号登录，或注册一个新账号</p>
       <div id="loginstep1">
-        <button class="loginbtn orcid" data-m="orcid">用 ORCID 登录</button>
-        <button class="loginbtn" data-m="email">用邮箱登录</button>
-        <button class="loginbtn github" data-m="github">用 GitHub 登录</button>
+        <button class="loginbtn" data-m="email">邮箱账号登录 / 注册</button>
+        <button class="loginbtn orcid" data-m="orcid">用 ORCID iD 登录</button>
+        <button class="loginbtn github" data-m="github">用 GitHub 账号登录</button>
       </div>
       <div id="loginstep2" class="loginform" style="display:none">
         <input id="loginInput" value=""/>
+        <input id="loginPw" type="password" style="display:none;margin-top:8px" placeholder="密码（至少 8 位）"/>
         <div class="row"><button id="loginBack">返回</button><button id="loginGo">登录</button></div>
+        <div id="loginMsg"></div>
+        <div id="loginExtra"></div>
       </div>
-      <div class="loginhint">本地演示：三种方式均在本机模拟，不联网、不上传任何东西。</div>
+      <div class="loginhint">账号只存在这台电脑上；密码用 PBKDF2-SHA256 加盐哈希保存，不存明文。</div>
     </div>
   </div>
 </div>
@@ -358,6 +363,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <button id="fvback" class="fmbtn" style="display:none">← 返回领域</button>
       <button id="btnlib2" class="fmbtn">我的文库</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
+      <button id="btnlogout" class="fmbtn">退出</button>
     </span>
   </div>
   <svg id="fmapsvg"></svg>
@@ -816,33 +822,121 @@ function showLogin(){ loginEl.style.display='flex'; fieldviewEl.style.display='n
 function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); }
 function showApp(){ stopFmAnim(); loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
 
-let _loginMode = '';
-document.querySelectorAll('.loginbtn').forEach(b => {
-  b.onclick = () => {
-    _loginMode = b.dataset.m;
-    if(_loginMode === 'github'){
-      state.user = {m:'github', name:'GitHub 用户'};
-      document.getElementById('fvuser').textContent = '已登录：' + state.user.name;
-      showFields(); return;
-    }
-    const inp = document.getElementById('loginInput');
-    inp.placeholder = _loginMode === 'orcid' ? 'ORCID iD，如 0000-0002-1825-0097' : '邮箱，如 you@example.com';
-    inp.value = '';
-    document.getElementById('loginstep1').style.display = 'none';
-    document.getElementById('loginstep2').style.display = 'block';
-    inp.focus();
-  };
-});
+/* ---------- 账号：真注册 / 真密码（PBKDF2-SHA256 加盐哈希）/ 真校验 ---------- */
+const ACC_KEY = 'ym_accounts_v1', SES_KEY = 'ym_session_v1';
+function accAll(){ try{ return JSON.parse(localStorage.getItem(ACC_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function accPut(u){ const a = accAll(); a[u.email] = u; localStorage.setItem(ACC_KEY, JSON.stringify(a)); }
+function hexBuf(hh){ const a = new Uint8Array(hh.length/2); for(let i=0;i<a.length;i++) a[i] = parseInt(hh.substr(i*2,2),16); return a; }
+function bufHex(b){ return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+async function pwHash(pw, saltHex){
+  const salt = saltHex ? hexBuf(saltHex) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt, iterations:120000, hash:'SHA-256'}, key, 256);
+  return {salt: bufHex(salt), hash: bufHex(bits)};
+}
+function orcidValid(id){
+  const m = String(id||'').replace(/[-\s]/g,'').toUpperCase();
+  if(!/^\d{15}[\dX]$/.test(m)) return false;
+  let total = 0;
+  for(let i=0;i<15;i++) total = (total + parseInt(m[i],10)) * 2;
+  const r = (12 - (total % 11)) % 11;
+  return (r === 10 ? 'X' : String(r)) === m[15];
+}
+function orcidFmt(id){ const m = String(id||'').replace(/[-\s]/g,'').toUpperCase(); return m.replace(/(.{4})(?=.)/g, '$1-'); }
+function signIn(user){
+  state.user = user; localStorage.setItem(SES_KEY, JSON.stringify(user));
+  document.getElementById('fvuser').textContent = '已登录：' + user.name;
+}
+function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; document.getElementById('fvuser').textContent = ''; showLogin(); }
+document.getElementById('btnlogout').onclick = () => signOut();
+(function restoreSession(){
+  try{ const s = JSON.parse(localStorage.getItem(SES_KEY) || 'null');
+    if(s && s.email){ state.user = s; document.getElementById('fvuser').textContent = '已登录：' + s.name; } }catch(e){}
+})();
+
+let _loginMode = '', _loginReg = false;
+function lmsg(s){ document.getElementById('loginMsg').textContent = s || ''; }
+function showLoginStep2(mode){
+  _loginMode = mode; _loginReg = false;
+  const inp = document.getElementById('loginInput'), pw = document.getElementById('loginPw'), ex = document.getElementById('loginExtra');
+  document.getElementById('loginstep1').style.display = 'none';
+  document.getElementById('loginstep2').style.display = 'block';
+  lmsg('');
+  if(mode === 'email'){
+    inp.placeholder = '邮箱，如 you@example.com'; inp.value = '';
+    pw.style.display = 'block'; pw.value = '';
+    document.getElementById('loginGo').textContent = '登录';
+    ex.innerHTML = '还没有账号？<a href="#" id="loginSwitch" style="color:var(--accent)">注册一个</a>';
+  } else if(mode === 'orcid'){
+    inp.placeholder = 'ORCID iD，如 0000-0002-1825-0097'; inp.value = '';
+    pw.style.display = 'none'; pw.value = '';
+    document.getElementById('loginGo').textContent = '用 ORCID iD 登录';
+    ex.innerHTML = '<a href="https://orcid.org/my-orcid" target="_blank" rel="noopener" style="color:var(--accent)">到 ORCID 官网登录 / 注册</a>　（会校验 iD 校验位）';
+  } else {
+    inp.placeholder = 'GitHub 用户名'; inp.value = '';
+    pw.style.display = 'none'; pw.value = '';
+    document.getElementById('loginGo').textContent = '用 GitHub 账号登录';
+    ex.innerHTML = '<a href="https://github.com/login" target="_blank" rel="noopener" style="color:var(--accent)">到 GitHub 官网登录 / 注册</a>';
+  }
+  setTimeout(()=>inp.focus(), 30);
+}
+document.querySelectorAll('.loginbtn').forEach(b => { b.onclick = () => showLoginStep2(b.dataset.m); });
 document.getElementById('loginBack').onclick = () => {
   document.getElementById('loginstep1').style.display = 'block';
   document.getElementById('loginstep2').style.display = 'none';
+  lmsg('');
 };
-document.getElementById('loginGo').onclick = () => {
+document.addEventListener('click', e => {
+  if(e.target && e.target.id === 'loginSwitch'){
+    e.preventDefault();
+    _loginReg = !_loginReg;
+    document.getElementById('loginGo').textContent = _loginReg ? '注册并登录' : '登录';
+    document.getElementById('loginExtra').innerHTML = _loginReg
+      ? '已有账号？<a href="#" id="loginSwitch" style="color:var(--accent)">直接登录</a>'
+      : '还没有账号？<a href="#" id="loginSwitch" style="color:var(--accent)">注册一个</a>';
+    lmsg('');
+  }
+});
+document.getElementById('loginPw').addEventListener('keydown', e => { if(e.key === 'Enter') document.getElementById('loginGo').click(); });
+document.getElementById('loginInput').addEventListener('keydown', e => { if(e.key === 'Enter') document.getElementById('loginGo').click(); });
+document.getElementById('loginGo').onclick = async () => {
   const v = (document.getElementById('loginInput').value || '').trim();
-  if(!v) return;
-  state.user = {m:_loginMode, name: (_loginMode === 'orcid' ? 'ORCID ' : '邮箱 ') + v};
-  document.getElementById('fvuser').textContent = '已登录：' + state.user.name;
-  showFields();
+  lmsg('');
+  if(_loginMode === 'email'){
+    const pw = document.getElementById('loginPw').value || '';
+    const em = v.toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){ lmsg('邮箱格式不对'); return; }
+    const accs = accAll();
+    if(_loginReg){
+      if(pw.length < 8){ lmsg('密码至少 8 位'); return; }
+      if(accs[em]){ lmsg('这个邮箱已注册，请直接登录'); return; }
+      const h = await pwHash(pw);
+      accPut({email: em, salt: h.salt, hash: h.hash, provider:'email', created: Date.now()});
+      signIn({m:'email', email: em, name: em});
+      showFields(); return;
+    }
+    const a = accs[em];
+    if(!a || a.provider !== 'email'){ lmsg('这个邮箱还没注册'); return; }
+    const h = await pwHash(pw, a.salt);
+    if(h.hash !== a.hash){ lmsg('密码不对'); return; }
+    signIn({m:'email', email: a.email, name: a.email});
+    showFields(); return;
+  }
+  if(_loginMode === 'orcid'){
+    if(!orcidValid(v)){ lmsg('ORCID iD 校验位不对（形如 0000-0000-0000-000X）'); return; }
+    const id = orcidFmt(v);
+    const key = 'orcid:' + id;
+    if(!accAll()[key]) accPut({email: key, provider:'orcid', created: Date.now()});
+    signIn({m:'orcid', email: key, name: 'ORCID ' + id});
+    showFields(); return;
+  }
+  if(_loginMode === 'github'){
+    if(!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(v)){ lmsg('GitHub 用户名字符不对'); return; }
+    const key = 'github:' + v;
+    if(!accAll()[key]) accPut({email: key, provider:'github', created: Date.now()});
+    signIn({m:'github', email: key, name: 'GitHub ' + v});
+    showFields(); return;
+  }
 };
 document.getElementById('tofields').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; showFields(); };
 
@@ -1522,7 +1616,8 @@ let _introDone = false;
 function endIntro(){
   if(_introDone) return; _introDone = true;
   const box = document.getElementById('intro'), v = document.getElementById('introVid');
-  const finish = () => { if(box) box.style.display = 'none'; if(!state.user) showLogin(); };
+  const finish = () => { if(box) box.style.display = 'none';
+    if(document.getElementById('login').style.display !== 'none'){ if(state.user) showFields(); else showLogin(); } };
   const img = document.querySelector('#login .logincard img');
   if(box && v && img){
     const vr = v.getBoundingClientRect(), ir = img.getBoundingClientRect();
