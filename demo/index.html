@@ -250,7 +250,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
     <div class="brand"><div class="logo" title="科研狗"><img src="icon.png" alt="科研狗" style="width:30px;height:30px;display:block"/></div>
       <div><h1>引脉</h1><small>文献关系图谱 · 40 万篇 · 27 个领域</small></div></div>
     <div class="searchwrap">
-      <input id="q" placeholder="搜索论文标题 / 作者…" autocomplete="off"/>
+      <input id="q" placeholder="搜索 标题 / 作者 / DOI…" autocomplete="off"/>
       <div id="qres"></div>
     </div>
     <span id="srvbadge" style="font-size:11px;color:#b9b9b9;border:1px solid #ffffff33;border-radius:99px;padding:2px 9px;white-space:nowrap">○ 离线（内置包）</span>
@@ -763,21 +763,53 @@ function bindDetail(){
 /* 搜索 */
 const qel = $('#q'), qres = $('#qres');
 function rebuildIdx(){}
-function searchHits(v){
-  v = v.toLowerCase();
-  const out = [];
+function _bg2(q, s){
+  if(!q || !s || q.length < 3 || s.length < 3) return 0;
+  const bq = new Set(); for(let i=0;i<q.length-1;i++) bq.add(q.slice(i,i+2));
+  let hit = 0; for(let i=0;i<s.length-1;i++) if(bq.has(s.slice(i,i+2))) hit++;
+  return hit / bq.size;
+}
+function searchHits(qs){
+  const ql = (qs||'').trim().toLowerCase();
+  if(!ql) return [];
+  const terms = ql.split(/\s+/).filter(Boolean);
+  const hit = [], fuzzy = [];
   for(const x of poolWorks()){
-    const s = x.t + ' ' + (x.au||[]).map(a=>a[1]).join(' ');
-    if(s.toLowerCase().indexOf(v) >= 0){ out.push(x); if(out.length >= 15) break; }
+    const tt = (x.t||'').toLowerCase();
+    const au = (x.au||[]).map(a=>(a[1]||'')).join(' ').toLowerCase();
+    const doi = (x.doi||'').toLowerCase();
+    const ven = (x.v||'').toLowerCase();
+    let sc = 0, all = true;
+    for(const w of terms){
+      let s = 0;
+      if(tt.includes(w)) s = Math.max(s, 3);
+      if(au.includes(w)) s = Math.max(s, 2);
+      if(doi.includes(w)) s = Math.max(s, 3.5);
+      if(ven.includes(w)) s = Math.max(s, 1);
+      if(!s){ all = false; break; }
+      sc += s;
+    }
+    if(all){
+      if(tt.includes(ql)) sc += 4;
+      if(doi.includes(ql)) sc += 5;
+      if(au.includes(ql)) sc += 3;
+      x._sc = Math.min(1, sc / (terms.length * 3.5 + 4));
+      hit.push(x);
+      continue;
+    }
+    const sim = _bg2(ql, tt);
+    if(sim >= 0.5){ x._sc = Math.min(1, sim * 0.8); fuzzy.push(x); }
   }
-  return out;
+  const cmp = (a,b) => ((b._sc||0) - (a._sc||0)) || ((b.c||0) - (a.c||0));
+  hit.sort(cmp); fuzzy.sort(cmp);
+  return hit.concat(fuzzy).slice(0, 15);
 }
 qel.addEventListener('input', () => {
   const v = qel.value.trim().toLowerCase();
   if(!v){ qres.style.display='none'; return; }
   const hits = searchHits(v);
-  qres.innerHTML = hits.length ? hits.map(h=>{ const w=byId.get(h.i);
-      return `<div class="qi" data-i="${h.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)}</span></div>`;}).join('')
+  qres.innerHTML = hits.length ? hits.map(w =>
+      `<div class="qi" data-i="${w.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)} · 相似 ${Math.round((w._sc||0)*100)}%${w.doi ? ' · ' + esc(w.doi) : ''}</span></div>`).join('')
     : '<div class="qi"><span>没有匹配</span></div>';
   qres.style.display='block';
   qres.querySelectorAll('.qi[data-i]').forEach(el => el.onclick = () => {
