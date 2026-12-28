@@ -889,10 +889,10 @@ function orcidValid(id){
 }
 function orcidFmt(id){ const m = String(id||'').replace(/[-\s]/g,'').toUpperCase(); return m.replace(/(.{4})(?=.)/g, '$1-'); }
 function signIn(user){
-  state.user = user; localStorage.setItem(SES_KEY, JSON.stringify(user));
+  state.user = user; localStorage.setItem(SES_KEY, JSON.stringify(user)); try{ loadLibs(); }catch(e){}
   document.getElementById('fvuser').textContent = '已登录：' + user.name;
 }
-function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; document.getElementById('fvuser').textContent = ''; showLogin(); }
+function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; document.getElementById('fvuser').textContent = ''; try{ loadLibs(); }catch(e){} showLogin(); }
 document.getElementById('btnlogout').onclick = () => signOut();
 (function restoreSession(){
   try{ const s = JSON.parse(localStorage.getItem(SES_KEY) || 'null');
@@ -1391,11 +1391,21 @@ WORKS.slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i
 renderSide(); rebuildGraph(); renderDetail();
 
 /* ================= 个人文库 / 个人知识图谱 ================= */
-const LIB_KEY = 'ym_libs_v1';
+const LIB_KEY_OLD = 'ym_libs_v1', LIB_KEY_PRE = 'ym_libs_v2:';
 let LIBS = [];
-try{ LIBS = JSON.parse(localStorage.getItem(LIB_KEY) || '[]') || []; }catch(e){ LIBS = []; }
 let libSel = null;
-function saveLibs(){ try{ localStorage.setItem(LIB_KEY, JSON.stringify(LIBS)); }catch(e){ console.log('save libs fail', e); } }
+function libKey(){ const em = (state.user && state.user.email) || 'anon'; return LIB_KEY_PRE + em; }
+function loadLibs(){
+  let arr = null;
+  try{ arr = JSON.parse(localStorage.getItem(libKey()) || 'null'); }catch(e){ arr = null; }
+  if(!arr){
+    try{ const old = JSON.parse(localStorage.getItem(LIB_KEY_OLD) || '[]'); if(Array.isArray(old) && old.length) arr = old; }catch(e){}
+  }
+  LIBS = Array.isArray(arr) ? arr : [];
+  if(!libSel || !LIBS.some(x => x.id === libSel)) libSel = LIBS.length ? LIBS[0].id : null;
+}
+loadLibs();
+function saveLibs(){ try{ localStorage.setItem(libKey(), JSON.stringify(LIBS)); }catch(e){ console.log('save libs fail', e); } }
 function libById(id){ return LIBS.find(x => x.id === id); }
 function libCreate(name){ const L = {id:'lib' + Date.now().toString(36), name:(name || '未命名文库').slice(0,60), works:[], created:Date.now()}; LIBS.push(L); libSel = L.id; saveLibs(); return L; }
 function libAddWork(L, w){ if(L.works.some(x => x.i === w.i)) return false; L.works.push(w); saveLibs(); return true; }
