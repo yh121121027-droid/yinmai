@@ -396,6 +396,7 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
       <button id="fomode" class="fmbtn" title="联网(OpenAlex 全库) / 本地 40 万篇">本地</button>
       <button id="fvkey" class="fmbtn" title="OpenAlex API Key">Key</button>
       <button id="fvaicfg" class="fmbtn" title="AI 翻译 API（OpenAI 兼容）">AI</button>
+      <button id="fvupd" class="fmbtn" title="检查更新">更新</button>
       <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
       <button id="btnlogout" class="fmbtn">退出</button>
     </span>
@@ -412,6 +413,9 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 "use strict";
 const WORKS = KB.works, META = KB.meta;
 const _F_SNAP = JSON.parse(JSON.stringify(window.YM_FIELDS || {}));
+const _subZhMap = (() => { const m = new Map(); try{ for(const f of ((_F_SNAP.list) || [])) for(const s0 of (f.subs || [])) if(s0.name && s0.zh) m.set(String(s0.name).toLowerCase(), s0.zh); }catch(e){} return m; })();
+let _oaSubIdCache = new Map();
+let _oaJournalsOnline = null;
 /* ---------- 健壮性兜底：任何未捕获异常只记日志 + 轻提示，不打断界面 ---------- */
 let _ymErrCnt = 0, _ymErrToastT = 0;
 function _ymLoggedErr(where, e){
@@ -923,7 +927,7 @@ async function exportOne(w, fmt){
     if(r && r.ok) toast('已导出：' + r.path);
   }catch(e){ toast('导出没成：' + ((e && e.message) || e)); }
 }
-const AI_DEFAULT = { base: 'https://text.pollinations.ai/openai', model: 'openai', key: '' };
+const AI_DEFAULT = { base: 'https://text.pollinations.ai/openai', model: 'openai', key: '', vision: '' };
 function aiCfg(){
   try{ const c = JSON.parse(localStorage.getItem('ym_ai_cfg') || 'null'); if(c && c.base && c.model) return c; }catch(e){}
   return Object.assign({}, AI_DEFAULT);
@@ -946,7 +950,8 @@ function aiDlg(){
     + '</div>'
     + '<input id="aiBase" placeholder="Base URL  https://api.deepseek.com" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<input id="aiModel" placeholder="模型名  deepseek-chat" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
-    + '<input id="aiKey" placeholder="API Key" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiKey" placeholder="API Key（免 Key 接口可留空）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+    + '<input id="aiVision" placeholder="视觉模型（可选，扫描件 OCR 用，如 glm-4v-flash / Qwen2.5-VL）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #dbe4f0;border-radius:8px;margin-bottom:8px;font-size:13px"/>'
     + '<div id="aiMsg" style="color:#6b7280;min-height:18px;margin-bottom:8px"></div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end">'
     + '<button id="aiClr" class="fmbtn">清空</button>'
@@ -958,6 +963,7 @@ function aiDlg(){
   document.getElementById('aiBase').value = c.base || '';
   document.getElementById('aiModel').value = c.model || '';
   document.getElementById('aiKey').value = c.key || '';
+  document.getElementById('aiVision').value = c.vision || '';
   document.getElementById('aiClose').onclick = () => d.remove();
   document.getElementById('aiClr').onclick = () => { localStorage.removeItem('ym_ai_cfg'); msg('已清空'); };
   document.querySelectorAll('#aidlg .aipre').forEach(b => b.onclick = () => {
@@ -976,8 +982,9 @@ function aiDlg(){
     const base0 = document.getElementById('aiBase').value.trim();
     const model0 = document.getElementById('aiModel').value.trim();
     const key0 = document.getElementById('aiKey').value.trim();
+    const vis0 = document.getElementById('aiVision').value.trim();
     if(!base0 || !model0){ msg('Base 和模型名要填（Key 可以留空）'); return; }
-    localStorage.setItem('ym_ai_cfg', JSON.stringify({ base: base0, model: model0, key: key0 }));
+    localStorage.setItem('ym_ai_cfg', JSON.stringify({ base: base0, model: model0, key: key0, vision: vis0 }));
     d.remove();
     try{ toast('AI 翻译 API 已保存（' + model0 + '）'); }catch(_){}
   };
@@ -1060,6 +1067,39 @@ async function autoZhPdf(w){
   if(r && r.ok){ w.zhpdf = r.path; if(state.sel === w.i) renderDetail(); try{ toast('译文 PDF 已存：' + r.path); }catch(_){} libPutZh(w); }
   return r;
 }
+async function pdfOcrPages(u8, maxPages, onProg){
+  // 扫描件 OCR：把每页渲成图，交给「视觉模型」（同一个 OpenAI 兼容接口）
+  const c = aiCfg();
+  const vm = String(c.vision || '').trim();
+  if(!vm) throw new Error('这份 PDF 没提取到文字（扫描件/图片版）。到「AI」里填「视觉模型」（如 glm-4v-flash / Qwen2.5-VL）再试');
+  if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({ data: u8 }).promise;
+  const out = [];
+  const n = Math.min(doc.numPages, maxPages || 20);
+  for(let p = 1; p <= n; p++){
+    if(onProg) onProg(p, doc.numPages);
+    const page = await doc.getPage(p);
+    const vp = page.getViewport({ scale: 1.6 });
+    const cv = document.createElement('canvas');
+    cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    const dataUrl = cv.toDataURL('image/jpeg', 0.82);
+    cv.width = 1; cv.height = 1;
+    let text = '';
+    for(let att = 0; att < 2 && !text; att++){
+      const r = await _aiChat({ base: c.base, key: c.key, model: vm, messages: [
+        { role: 'user', content: [
+          { type: 'text', text: '把这张论文页面图片里的文字完整转成纯文本，保留段落与公式符号；只输出文字，不要解释。' },
+          { type: 'image_url', image_url: { url: dataUrl } }
+        ] }
+      ] });
+      if(r && r.ok) text = String(r.text || '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '').trim();
+    }
+    if(text) out.push({ p: p, t: text.replace(/\s+/g, ' ') });
+  }
+  return out;
+}
 async function pdfReadAllPages(u8){
   if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
@@ -1090,7 +1130,16 @@ async function pdfFullTranslate(w){
       if(t.length < 30) return;
       for(let k = 0; k < t.length; k += 1800) chunks.push({ p: i + 1, t: t.slice(k, k + 1800) });
     });
-    if(!chunks.length) throw new Error('这份 PDF 没提取到文字（可能是扫描件/图片版）');
+    if(!chunks.length){
+      say('扫描件，视觉模型 OCR 识别中…');
+      const ores = await pdfOcrPages(u8.slice(), 30, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…'));
+      ores.forEach(o => {
+        const t = String(o.t || '');
+        if(t.length < 30) return;
+        for(let k = 0; k < t.length; k += 1800) chunks.push({ p: o.p, t: t.slice(k, k + 1800) });
+      });
+      if(!chunks.length) throw new Error('OCR 没识别出文字（检查 OCR Key / 扫描清晰度）');
+    }
     const totalLen = chunks.reduce((a, c) => a + c.t.length, 0);
     if(totalLen > 500000) throw new Error('这篇太长（约 ' + Math.round(totalLen / 10000) + ' 万字），请分几份再翻');
     const c = aiCfg();
@@ -1568,10 +1617,12 @@ function drawFieldMap(){
     items = [{key:'all', label:'全部', n: f.n || 0, fid: fmState.fid, sf:'', col:'#8fa3ff', kind:'sub'}];
     (f.subs || []).forEach((s,i)=> items.push({key:'s'+i, label: s.zh || s.name, n: s.n, fid: fmState.fid, sf: s.name, col: fmColor(String(i + 3)), kind:'sub'}));
   } else {
-    const J = window.YM_JOURNALS || [];
+    const useOn = (typeof onlineMode === 'function' && onlineMode() && _oaJournalsOnline && _oaJournalsOnline.length);
+    const J = useOn ? _oaJournalsOnline : (window.YM_JOURNALS || []);
     const q = (fmState.q || '').toLowerCase();
     items = J.filter(j => !q || j.name.toLowerCase().includes(q)).slice(0, 40)
-      .map(j => ({key:'j'+j.name, label: j.name, n: j.n, jname: j.name, fmap: j.f, col:'#78a0ff', kind:'journal'}));
+      .map(j => ({key:'j'+j.name, label: j.name, n: j.n, jname: j.name, sid: j.sid || '', fmap: j.f, col:'#78a0ff', kind:'journal'}));
+    if(!items.length && useOn) return;
   }
   if(!items.length) return;
   const maxN = Math.max.apply(null, items.map(x=>x.n));
@@ -1636,7 +1687,7 @@ function drawFieldMap(){
     ballDraggable(svgMap, gg, () => {
       if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); _oaMaybeCounts(); }
       else if(it.kind === 'sub'){ enterFieldSub(it.fid, it.sf); }
-      else { enterJournal(it.jname, it.fmap); }
+      else { if(it.sid && onlineMode()) oaEnterJournal(it.sid, it.jname); else enterJournal(it.jname, it.fmap); }
     });
     it.el = gg;
     g.appendChild(gg);
@@ -1675,7 +1726,7 @@ function drawFieldMap(){
   }
 }
 document.getElementById('fmode_field').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
-document.getElementById('fmode_journal').onclick = () => { fmState = {mode:'journals', fid:null, q:''}; drawFieldMap(); };
+document.getElementById('fmode_journal').onclick = () => { fmState = {mode:'journals', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
 document.getElementById('fvback').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
 document.getElementById('fjsearch').oninput = e => { fmState.q = e.target.value.trim(); drawFieldMap(); };
 
@@ -1723,7 +1774,7 @@ function oaCacheReset(){
   OA_CACHE = {}; _oaCacheDirty = false;
   try{ if(window.ymOaCache && window.ymOaCache.clear) window.ymOaCache.clear(); else localStorage.removeItem('ym_oa_cache'); }catch(e){}
 }
-function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m); try{ toast('联网：' + m); }catch(_){} }
+function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m); try{ if(String(m).indexOf('429') >= 0 || String(m).indexOf('额度') >= 0) toast('OpenAlex 今天的共享额度用完了：点右上角「Key」用邮箱领一个免费 Key'); else toast('联网：' + m); }catch(_){} }
 async function oaGet(path){
   const k = oaKey();
   const u = OA_BASE + path + (k ? ((path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(k)) : '');
@@ -1783,12 +1834,13 @@ function oaAdd(list){
 }
 async function oaSubfieldId(name){
   const key = String(name || '').toLowerCase();
+  if(_oaSubIdCache && _oaSubIdCache.has(key)) return _oaSubIdCache.get(key);
   if(!_oaSubMap){
     _oaSubMap = new Map();
     for(let p = 1; p <= 3; p++){
       const j = await oaGet('/subfields?per-page=200&page=' + p);
       const rs = j.results || [];
-      rs.forEach(s0 => _oaSubMap.set(String(s0.display_name || '').toLowerCase(), String(s0.id || '').replace('https://openalex.org/subfields/', '')));
+      rs.forEach(s0 => { const nm0 = String(s0.display_name || '').toLowerCase(); const id0 = String(s0.id || '').replace('https://openalex.org/subfields/', ''); _oaSubMap.set(nm0, id0); _oaSubIdCache.set(nm0, id0); });
       if(rs.length < 200) break;
     }
   }
@@ -1869,10 +1921,27 @@ async function _oaMaybeCounts(){
       const j = await oaGet('/works?filter=' + encodeURIComponent('primary_topic.field.id:' + fmState.fid) + '&group_by=primary_topic.subfield.id&per-page=200');
       const f = (F.list || []).find(x => x.id === fmState.fid);
       if(!f){ _fmCountTried[k] = 0; return; }
-      const mp = new Map((j.group_by || []).map(g => [String(g.key_display_name || '').toLowerCase(), g.count]));
-      (f.subs || []).forEach(s0 => { const c = mp.get(String(s0.name || '').toLowerCase()); if(c) s0.n = c; });
-      const all = (j.group_by || []).reduce((a, g) => a + (g.count || 0), 0);
+      const gs = j.group_by || [];
+      const arr = gs.map(g => {
+        const id = String(g.key || '').split('/').pop();
+        const nm = String(g.key_display_name || '');
+        if(id && nm) _oaSubIdCache.set(nm.toLowerCase(), id);
+        return { id: id, name: nm, zh: _subZhMap.get(nm.toLowerCase()) || nm, n: g.count || 0 };
+      }).filter(x => x.name).sort((a, b) => b.n - a.n);
+      if(arr.length){
+        const oldS = new Map((f.subs || []).map(s0 => [String(s0.name || '').toLowerCase(), s0]));
+        arr.forEach(a => { const o0 = oldS.get(a.name.toLowerCase()); if(o0 && o0.zh) a.zh = o0.zh; });
+        f.subs = arr;
+      }
+      const all = gs.reduce((a, g) => a + (g.count || 0), 0);
       if(all) f.n = all;
+      drawFieldMap();
+    } else if(fmState.mode === 'journals'){
+      if(_fmCountTried.j) return;
+      _fmCountTried.j = 1;
+      const j = await oaGet('/works?group_by=primary_location.source.id&per-page=200');
+      _oaJournalsOnline = (j.group_by || []).map(g => ({ sid: String(g.key || '').split('/').pop(), name: String(g.key_display_name || ''), n: g.count || 0 }))
+        .filter(x => x.name && x.sid).sort((a, b) => b.n - a.n);
       drawFieldMap();
     }
   }catch(e){ _fmCountTried = {}; console.log('OA counts:', e.message); }
@@ -1946,11 +2015,56 @@ document.getElementById('fomode').onclick = () => {
 };
 document.getElementById('fvkey').onclick = oaKeyDlg;
 document.getElementById('fvaicfg').onclick = aiDlg;
+async function checkUpdate(silent){
+  try{
+    const r = (window.ymApp && window.ymApp.checkUpdate) ? await window.ymApp.checkUpdate() : { ok: false, error: '没带更新通道' };
+    if(!r || !r.ok){ if(!silent) toast('检查更新失败：' + ((r && r.error) || '')); return; }
+    if(r.newer){
+      const go = window.confirm('发现新版本 v' + r.latest + '（当前 v' + r.current + '）\n去下载？');
+      if(go && r.url) window.ymOAuth.open(r.url);
+    } else if(!silent) toast('已是最新版本 v' + r.current);
+  }catch(e){ if(!silent) toast('检查更新失败：' + ((e && e.message) || e)); }
+}
+document.getElementById('fvupd').onclick = () => checkUpdate(false);
+setTimeout(() => { checkUpdate(true); }, 6000);
 fvSyncOnlineBtn();
 oaCacheLoad().catch(() => {});
 
+async function oaEnterJournal(sid, name){
+  showApp();
+  state.lib = '';
+  pruneFields([]);
+  state.field = null; state.sf = ''; state.topic = ''; state.venue = name || '';
+  const sel = document.getElementById('fsel'); if(sel) sel.value = '';
+  const tp = document.getElementById('tpsel'); if(tp) tp.value = '';
+  try{
+    const j = await oaGet('/works?filter=' + encodeURIComponent('primary_location.source.id:' + sid) + '&sort=cited_by_count:desc&per-page=200&' + OA_SEL);
+    const list = (j.results || []).map(oaToW);
+    list.forEach(w => { w.v = name || w.v; });
+    oaClearLocal(); oaAdd(list); state.oaTotal = (j.meta && j.meta.count) || list.length;
+  }catch(e){ oaToastErr(e); }
+  state.graphIds.clear();
+  poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w => state.graphIds.add(w.i));
+  state.sel = null; rebuildGraph(); renderDetail(); renderSide();
+  if(state.view === 'list') renderList();
+  rebuildTopicSel();
+}
+function oaCachedFor(fid, sf){
+  const fidS = String(fid);
+  try{ return Object.values(OA_CACHE || {}).filter(w => String(w.f) === fidS && (!sf || w.sf === sf)); }catch(e){ return []; }
+}
 async function _enterFocused(fid){
   if(onlineMode()){
+    try{
+      const cachedEarly = oaCachedFor(fid, state.sf || '');
+      if(cachedEarly.length){
+        oaClearLocal(); oaAdd(cachedEarly);
+        state.graphIds.clear();
+        poolWorks().slice().sort((a,b)=>b.c-a.c).slice(0,12).forEach(w=>state.graphIds.add(w.i));
+        state.sel = null; rebuildGraph(); renderDetail(); renderSide();
+        if(state.view === 'list') renderList();
+      }
+    }catch(e){}
     try{ await oaLoadField(fid, state.sf || ''); }
     catch(e){ oaToastErr(e); try{ await loadShard(fid); }catch(_){} }
   } else {

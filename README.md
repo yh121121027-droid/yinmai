@@ -30,6 +30,13 @@
 - Key：填邮箱一键领（POST https://api.openalex.org/api-keys，去邮箱点确认链接后生效），或粘贴已有 key；免费额度 $1/天
 - 本地：原来那 40 万篇、27 领域分片照常可用（断网/额度用完时自动回退到它）
 - 联网失败（无网 / 429 / key 未激活）会自动回退本地分片并 toast 提示
+- 联网期刊在线化：按期刊模式下球图走 `group_by=primary_location.source.id`（全库前 200 种），点期刊 `filter=primary_location.source.id:S…` 拉文献；离线仍用本地 300 种索引
+- 联网细分领域全量：按领域后 `group_by=primary_topic.subfield.id` 返回该领域全部 subfield（253 个），中文名从本地 252 细分表映射（缺的留英文名），点球用 subfield id 直接筛
+- 扫描件 PDF 识别：全文翻译发现没有文字层时，把每页渲成 JPEG 交给「视觉模型」（AI 框里可选填，如 glm-4v-flash / Qwen2.5-VL，走同一个 OpenAI 兼容接口）转文本再翻译（最多 30 页）
+- 检查更新：顶栏「更新」+ 启动 6 秒后静默检查 GitHub Releases latest（API 挂了走网页 redirect 兜底），有新版本弹窗去下载页
+- 性能：进领域先用本地缓存立刻画出来再后台联网刷新（`oaCachedFor` 秒显）
+- 官网落地页：`site/index.html`（免费下载 / 功能介绍 / 三步开始）
+- 代码签名：未买证书；买了之后设 `CSC_LINK`（.pfx 路径）+ `CSC_KEY_PASSWORD` 再 `npx electron-builder --win nsis` 会自动签名（EV 证书可立即消掉 SmartScreen 提示）
 - 联网下载自动存本地：领域拉取、搜索命中、补取的摘要都写进 `userData/oa_cache.json`（上限 4000 篇，最旧淘汰）；下次进同一领域先合并本地缓存（之前下过的也留着），断网/额度用完时用缓存兜底；「Key」对话框里显示已缓存篇数，可一键清缓存
 - 免费全文下载：详情页有开放获取 PDF 时出现「全文 PDF（开放获取）」和「⬇ 免费下载到本地」按钮，存到 `下载\引脉文献\年份 - 作者 - 标题.pdf`，下完可直接「打开文件夹」；返回网页/非 PDF 会被识破并提示
 - 左侧 PDF 预览：选中论文（OpenAlex 论文，且本地已下载或有开放获取链接）时，左栏展开「PDF 预览」，用 pdf.js 逐页渲染整个文件、可滚动；非论文（如文库导入的其他文档）不触发预览
