@@ -242,6 +242,9 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 .node:hover circle{transform:scale(1.05);transform-origin:center;transform-box:fill-box}
 #loginMsg{color:#C20C0C;font-size:12px;margin-top:6px;min-height:16px}
 #loginExtra{font-size:12px;margin-top:8px;color:var(--muted)}
+#oaDesc{font-size:12px;color:var(--muted);line-height:1.75}
+#oaMsg{color:#C20C0C;font-size:12px;margin-top:6px;min-height:16px}
+#oaLink{font-size:12px;margin-top:8px;line-height:1.7}
 </style>
 </head>
 <body>
@@ -342,11 +345,21 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
         <button class="loginbtn github" data-m="github">用 GitHub 账号登录</button>
       </div>
       <div id="loginstep2" class="loginform" style="display:none">
-        <input id="loginInput" value=""/>
-        <input id="loginPw" type="password" style="display:none;margin-top:8px" placeholder="密码（至少 8 位）"/>
-        <div class="row"><button id="loginBack">返回</button><button id="loginGo">登录</button></div>
-        <div id="loginMsg"></div>
-        <div id="loginExtra"></div>
+        <div id="lgEmail">
+          <input id="loginInput" value=""/>
+          <input id="loginPw" type="password" style="display:none;margin-top:8px" placeholder="密码（至少 8 位）"/>
+          <div class="row"><button id="loginBack">返回</button><button id="loginGo">登录</button></div>
+          <div id="loginMsg"></div>
+          <div id="loginExtra"></div>
+        </div>
+        <div id="lgOauth" style="display:none">
+          <div id="oaDesc"></div>
+          <input id="oaId" placeholder="Client ID" style="margin-top:8px"/>
+          <input id="oaSec" type="password" placeholder="Client Secret" style="margin-top:8px"/>
+          <div class="row"><button id="oaBack">返回</button><button id="oaGo">授权登录</button></div>
+          <div id="oaMsg"></div>
+          <div id="oaLink"></div>
+        </div>
       </div>
       <div class="loginhint">账号只存在这台电脑上；密码用 PBKDF2-SHA256 加盐哈希保存，不存明文。</div>
     </div>
@@ -888,35 +901,91 @@ document.getElementById('btnlogout').onclick = () => signOut();
 
 let _loginMode = '', _loginReg = false;
 function lmsg(s){ document.getElementById('loginMsg').textContent = s || ''; }
+let _oaCfg = (()=>{ try{ return JSON.parse(localStorage.getItem('ym_oauth_cfg') || '{}') || {}; }catch(e){ return {}; } })();
+const OAUTH_CB_URL = 'http://127.0.0.1:51789/callback';
+function oaMsg(s){ document.getElementById('oaMsg').textContent = s || ''; }
+function oaSave(){ localStorage.setItem('ym_oauth_cfg', JSON.stringify(_oaCfg)); }
+function backToLoginStep1(){
+  document.getElementById('loginstep1').style.display = 'block';
+  document.getElementById('loginstep2').style.display = 'none';
+  lmsg(''); oaMsg('');
+}
 function showLoginStep2(mode){
   _loginMode = mode; _loginReg = false;
-  const inp = document.getElementById('loginInput'), pw = document.getElementById('loginPw'), ex = document.getElementById('loginExtra');
   document.getElementById('loginstep1').style.display = 'none';
   document.getElementById('loginstep2').style.display = 'block';
-  lmsg('');
+  lmsg(''); oaMsg('');
+  document.getElementById('oaLink').innerHTML = '';
+  const inp = document.getElementById('loginInput'), pw = document.getElementById('loginPw'), ex = document.getElementById('loginExtra');
+  document.getElementById('lgEmail').style.display = (mode === 'email') ? 'block' : 'none';
+  document.getElementById('lgOauth').style.display = (mode === 'email') ? 'none' : 'block';
   if(mode === 'email'){
     inp.placeholder = '邮箱，如 you@example.com'; inp.value = '';
     pw.style.display = 'block'; pw.value = '';
     document.getElementById('loginGo').textContent = '登录';
     ex.innerHTML = '还没有账号？<a href="#" id="loginSwitch" style="color:var(--accent)">注册一个</a>';
-  } else if(mode === 'orcid'){
-    inp.placeholder = 'ORCID iD，如 0000-0002-1825-0097'; inp.value = '';
-    pw.style.display = 'none'; pw.value = '';
-    document.getElementById('loginGo').textContent = '用 ORCID iD 登录';
-    ex.innerHTML = '<a href="https://orcid.org/my-orcid" target="_blank" rel="noopener" style="color:var(--accent)">到 ORCID 官网登录 / 注册</a>　（会校验 iD 校验位）';
-  } else {
-    inp.placeholder = 'GitHub 用户名'; inp.value = '';
-    pw.style.display = 'none'; pw.value = '';
-    document.getElementById('loginGo').textContent = '用 GitHub 账号登录';
-    ex.innerHTML = '<a href="https://github.com/login" target="_blank" rel="noopener" style="color:var(--accent)">到 GitHub 官网登录 / 注册</a>';
+    setTimeout(()=>inp.focus(), 30);
+    return;
   }
-  setTimeout(()=>inp.focus(), 30);
+  const cfg = _oaCfg[mode] || {};
+  document.getElementById('oaId').value = cfg.id || '';
+  document.getElementById('oaSec').value = cfg.secret || '';
+  const cb = '<b style="user-select:all;word-break:break-all">' + OAUTH_CB_URL + '</b>';
+  document.getElementById('oaDesc').innerHTML = (mode === 'orcid')
+    ? '真实 ORCID 授权：先在 ORCID 开发者工具注册公共 API 客户端（免费），Redirect URI 填 ' + cb + '，再把 Client ID / Client Secret 填到下面。<br><a href="https://orcid.org/developer-tools" target="_blank" rel="noopener" style="color:var(--accent)">打开 ORCID 开发者工具</a>'
+    : '真实 GitHub 授权：在 GitHub 建 OAuth App（Settings → Developer settings → OAuth Apps），Authorization callback URL 填 ' + cb + '。填 Client Secret 走浏览器授权；只填 Client ID 走设备码。<br><a href="https://github.com/settings/developers" target="_blank" rel="noopener" style="color:var(--accent)">打开 GitHub 开发者设置</a>';
+  document.getElementById('oaGo').textContent = (mode === 'orcid') ? '用 ORCID 授权登录' : '用 GitHub 授权登录';
+  document.getElementById('oaSec').placeholder = (mode === 'orcid') ? 'Client Secret' : 'Client Secret（可留空 → 走设备码）';
 }
 document.querySelectorAll('.loginbtn').forEach(b => { b.onclick = () => showLoginStep2(b.dataset.m); });
-document.getElementById('loginBack').onclick = () => {
-  document.getElementById('loginstep1').style.display = 'block';
-  document.getElementById('loginstep2').style.display = 'none';
-  lmsg('');
+document.getElementById('loginBack').onclick = backToLoginStep1;
+document.getElementById('oaBack').onclick = backToLoginStep1;
+document.getElementById('oaGo').onclick = async () => {
+  const id = (document.getElementById('oaId').value || '').trim();
+  const sec = (document.getElementById('oaSec').value || '').trim();
+  oaMsg(''); document.getElementById('oaLink').innerHTML = '';
+  if(!id){ oaMsg('先填 Client ID'); return; }
+  _oaCfg[_loginMode] = {id, secret: sec}; oaSave();
+  if(!window.ymOAuth){ oaMsg('这个环境没有 OAuth 桥（要在桌面客户端里用）'); return; }
+  try{
+    if(_loginMode === 'orcid'){
+      if(!sec){ oaMsg('ORCID 需要 Client Secret'); return; }
+      oaMsg('已在浏览器打开 ORCID 授权页，授权完会自动回来…');
+      const r = await window.ymOAuth.orcid({clientId: id, clientSecret: sec});
+      if(!r.ok){ oaMsg('ORCID 授权失败：' + (r.error || '')); return; }
+      const key = 'orcid:' + r.orcid;
+      if(!accAll()[key]) accPut({email: key, provider:'orcid', created: Date.now()});
+      signIn({m:'orcid', email: key, name: 'ORCID ' + r.orcid + (r.name ? ' · ' + r.name : '')});
+      showFields(); return;
+    }
+    if(sec){
+      oaMsg('已在浏览器打开 GitHub 授权页，授权完会自动回来…');
+      const r = await window.ymOAuth.github({clientId: id, clientSecret: sec});
+      if(!r.ok){ oaMsg('GitHub 授权失败：' + (r.error || '')); return; }
+      const key = 'github:' + r.login;
+      if(!accAll()[key]) accPut({email: key, provider:'github', created: Date.now()});
+      signIn({m:'github', email: key, name: 'GitHub ' + r.login});
+      showFields(); return;
+    }
+    const d = await window.ymOAuth.ghDeviceStart({clientId: id});
+    if(!d || !d.device_code){ oaMsg('设备码申请失败：' + ((d && (d.error_description || d.error)) || '')); return; }
+    document.getElementById('oaLink').innerHTML = '在浏览器打开 <a href="' + d.verification_uri + '" target="_blank" rel="noopener" style="color:var(--accent)">' + d.verification_uri + '</a>，输入码：<b style="font-size:16px;letter-spacing:1px">' + d.user_code + '</b>';
+    oaMsg('等你在浏览器里确认…');
+    const iv = Math.max(5, d.interval || 5) * 1000;
+    for(let i=0; i<120; i++){
+      await new Promise(r=>setTimeout(r, iv));
+      const r = await window.ymOAuth.ghDevicePoll({clientId: id, deviceCode: d.device_code});
+      if(r.pending) continue;
+      if(r.ok){
+        const key = 'github:' + r.login;
+        if(!accAll()[key]) accPut({email: key, provider:'github', created: Date.now()});
+        signIn({m:'github', email: key, name: 'GitHub ' + r.login});
+        showFields(); return;
+      }
+      oaMsg('GitHub 设备码登录失败：' + (r.error || '')); return;
+    }
+    oaMsg('等太久了，超时，重来一次。');
+  }catch(e){ oaMsg('出错了：' + ((e && e.message) || e)); }
 };
 document.addEventListener('click', e => {
   if(e.target && e.target.id === 'loginSwitch'){

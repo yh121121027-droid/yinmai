@@ -1,7 +1,7 @@
 (async () => {
   const o = {};
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  document.querySelector('.loginbtn[data-m="github"]').click(); document.getElementById('loginInput').value='octocat'; document.getElementById('loginGo').click(); await new Promise(r=>setTimeout(r,400));
+  state.user={m:'github',email:'github:octocat',name:'GitHub octocat'}; document.getElementById('fvuser').textContent='已登录：GitHub octocat'; showFields(); await new Promise(r=>setTimeout(r,150));
   o.fv = document.getElementById('fieldview').style.display;
   o.fballs = document.querySelectorAll('#fmapsvg .fball').length;
 

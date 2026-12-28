@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const oauth = require('./oauth');
 const path = require('path');
 const fs = require('fs');
 
@@ -16,7 +17,7 @@ function createWindow() {
     show: false,
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
 
   win.once('ready-to-show', () => { win.show(); });
@@ -70,6 +71,27 @@ function createWindow() {
     });
   }
 }
+
+
+// ---------- OAuth（真授权：浏览器 + 本地回环回调） ----------
+const _open = (url) => { if (!/^https?:/i.test(url || '')) return; if (!process.env.YM_NO_BROWSER) shell.openExternal(url); };
+ipcMain.handle('oauth:orcid', async (_e, { clientId, clientSecret }) => {
+  try { return await oauth.orcidLogin({ clientId, clientSecret, open: _open }); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('oauth:github', async (_e, { clientId, clientSecret }) => {
+  try { return await oauth.githubLogin({ clientId, clientSecret, open: _open }); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('oauth:github_device_start', async (_e, { clientId }) => {
+  try { return await oauth.githubDeviceStart({ clientId }); }
+  catch (e) { return { error: 'request_failed', error_description: String((e && e.message) || e) }; }
+});
+ipcMain.handle('oauth:github_device_poll', async (_e, { clientId, deviceCode }) => {
+  try { return await oauth.githubDevicePoll({ clientId, deviceCode }); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('oauth:open', (_e, url) => { _open(url); return true; });
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);

@@ -19,6 +19,8 @@
     },
     "files": [
       "main.js",
+      "preload.js",
+      "oauth.js",
       "index.html",
       "data.js",
       "data/**/*",
