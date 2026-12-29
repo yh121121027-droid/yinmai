@@ -49,6 +49,7 @@ function ensureServer(){
 }
 
 // 授权码流程：开浏览器 → 本地 /callback 收 code → POST 换 token
+function _b64url(buf){ return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
 async function codeFlow(opts) {
   const { authorizeUrl, tokenUrl, clientId, clientSecret, scope, open, timeoutMs = 1200000 } = opts;
   await ensureServer();
@@ -59,6 +60,14 @@ async function codeFlow(opts) {
   u.searchParams.set('redirect_uri', OAUTH_CB);
   u.searchParams.set('state', state);
   if (scope) u.searchParams.set('scope', scope);
+  // 公共客户端（没有 client_secret，比如 ORCID 直接用 client_id）→ PKCE S256，令牌交换用 code_verifier 代替 secret
+  let pkceVerifier = '';
+  if (opts.pkce || (opts.pkce !== false && !clientSecret)) {
+    pkceVerifier = _b64url(crypto.randomBytes(32));
+    const chal = _b64url(crypto.createHash('sha256').update(pkceVerifier).digest());
+    u.searchParams.set('code_challenge', chal);
+    u.searchParams.set('code_challenge_method', 'S256');
+  }
 
   const codeP = new Promise((resolve, reject) => {
     _pending = { resolve, reject, state };
@@ -76,6 +85,7 @@ async function codeFlow(opts) {
     redirect_uri: OAUTH_CB,
   });
   if (clientSecret) body.set('client_secret', clientSecret);
+  if (pkceVerifier) body.set('code_verifier', pkceVerifier);
   const r = await _fetch(tokenUrl, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },

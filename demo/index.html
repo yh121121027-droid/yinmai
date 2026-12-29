@@ -2372,8 +2372,7 @@ function backToLoginStep1(){
 }
 function oaReady(mode){
   const c = _oaCfg[mode] || {};
-  if(!c.id) return false;
-  if(mode === 'orcid' && !c.secret) return false;
+  if(!c.id) return false; // ORCID 走公共客户端 PKCE，不需要 secret
   return true;
 }
 function showLoginStep2(mode){
@@ -2397,10 +2396,9 @@ function showLoginStep2(mode){
   document.getElementById('oaId').value = cfg.id || '';
   document.getElementById('oaSec').value = cfg.secret || '';
   document.getElementById('oaDesc').innerHTML = '';
-  if(mode === 'orcid' && !cfg.secret){
-    document.getElementById('oaDesc').innerHTML = 'ORCID 需要 Client Secret：在 <code>%APPDATA%\\引脉\\oauth.json</code> 里写 <code>{"orcid":{"id":"APP-…","secret":"…"}}</code>（重启生效），或直接在下面填。GitHub 不需要 secret，留空即走设备码。';
-  }
-  document.getElementById('oaGo').textContent = (mode === 'orcid') ? '用 ORCID 授权登录' : '用 GitHub 授权登录';
+  document.getElementById('oaDesc').innerHTML = (mode === 'orcid')
+    ? '点下面按钮会在引脉里打开 ORCID 官方登录窗，输入 ORCID 账号密码授权后自动回来登录（不需要填 Client Secret）。'
+    : '点下面按钮会在引脉里打开 GitHub 官方登录窗，输入 GitHub 账号密码授权后自动回来登录。';  document.getElementById('oaGo').textContent = (mode === 'orcid') ? '用 ORCID 授权登录' : '用 GitHub 授权登录';
   document.getElementById('oaSec').placeholder = (mode === 'orcid') ? 'Client Secret' : 'Client Secret（可留空 → 走设备码）';
   if(oaReady(mode)) setTimeout(() => { if(_loginMode === mode) doOAuth(); }, 60);
 }
@@ -2416,9 +2414,8 @@ async function doOAuth(){
   if(!window.ymOAuth){ oaMsg('这个环境没有 OAuth 桥（要在桌面客户端里用）'); return; }
   try{
     if(_loginMode === 'orcid'){
-      if(!sec){ oaMsg('ORCID 需要 Client Secret'); return; }
-      oaMsg('已在浏览器打开 ORCID 授权页，授权完会自动回来…');
-      const r = await window.ymOAuth.orcid({clientId: id, clientSecret: sec});
+      oaMsg('已打开 ORCID 登录窗，在里面输入账号密码授权，完事会自动回来…');
+      const r = await window.ymOAuth.orcid({clientId: id, clientSecret: sec, embedded: true});
       if(!r.ok){ oaMsg('ORCID 授权失败：' + (r.error || '')); return; }
       const key = 'orcid:' + r.orcid;
       if(!accAll()[key]) accPut({email: key, provider:'orcid', created: Date.now()});
@@ -2426,8 +2423,8 @@ async function doOAuth(){
       showFields(); return;
     }
     if(sec){
-      oaMsg('已在浏览器打开 GitHub 授权页，授权完会自动回来…');
-      const r = await window.ymOAuth.github({clientId: id, clientSecret: sec});
+      oaMsg('已打开 GitHub 登录窗，在里面输入账号密码授权，完事会自动回来…');
+      const r = await window.ymOAuth.github({clientId: id, clientSecret: sec, embedded: true});
       if(!r.ok){ oaMsg('GitHub 授权失败：' + (r.error || '')); return; }
       const key = 'github:' + r.login;
       if(!accAll()[key]) accPut({email: key, provider:'github', created: Date.now()});
@@ -2437,7 +2434,7 @@ async function doOAuth(){
     const d = await window.ymOAuth.ghDeviceStart({clientId: id});
     if(!d || !d.device_code){ oaMsg('设备码申请失败：' + ((d && (d.error_description || d.error)) || '')); return; }
     document.getElementById('oaLink').innerHTML = '在浏览器打开 <a href="' + d.verification_uri + '" target="_blank" rel="noopener" style="color:var(--accent)">' + d.verification_uri + '</a>，输入码：<b style="font-size:16px;letter-spacing:1px">' + d.user_code + '</b>';
-    try{ window.ymOAuth.open(d.verification_uri); }catch(e){}
+    try{ window.ymOAuth.open(d.verification_uri + (d.user_code ? ('?user_code=' + encodeURIComponent(d.user_code)) : '')); }catch(e){}
     oaMsg('等你在浏览器里确认…');
     const iv = Math.max(5, d.interval || 5) * 1000;
     for(let i=0; i<120; i++){

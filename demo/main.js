@@ -92,13 +92,38 @@ function createWindow() {
 
 // ---------- OAuth（真授权：浏览器 + 本地回环回调） ----------
 const _open = (url) => { if (!/^https?:/i.test(url || '')) return; if (!process.env.YM_NO_BROWSER) shell.openExternal(url); };
-ipcMain.handle('oauth:orcid', async (_e, { clientId, clientSecret }) => {
-  try { return await oauth.orcidLogin({ clientId, clientSecret, open: _open }); }
+// 站内登录窗：授权页直接在引脉里打开（持久化会话分区，下次少输一次）；用户在里面输 GitHub / ORCID 账号密码即可
+function _authWin(url) {
+  try {
+    const { BrowserWindow } = require('electron');
+    const win = new BrowserWindow({
+      width: 520, height: 760, autoHideMenuBar: true, title: '引脉 · 登录授权',
+      webPreferences: { partition: 'persist:yinmai-auth', sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    try { win.setMenuBarVisibility(false); } catch (e) {}
+    try {
+      win.webContents.setWindowOpenHandler(({ url: u2 }) => {
+        try { if (/^https?:/i.test(u2)) win.loadURL(u2); } catch (e) {}
+        return { action: 'deny' };
+      });
+    } catch (e) {}
+    win.loadURL(url);
+    return win;
+  } catch (e) { _open(url); return null; }
+}
+ipcMain.handle('oauth:orcid', async (_e, { clientId, clientSecret, embedded }) => {
+  let win = null;
+  const open = embedded ? (u) => { win = _authWin(u); } : _open;
+  try { return await oauth.orcidLogin({ clientId, clientSecret, open }); }
   catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  finally { try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) {} }
 });
-ipcMain.handle('oauth:github', async (_e, { clientId, clientSecret }) => {
-  try { return await oauth.githubLogin({ clientId, clientSecret, open: _open }); }
+ipcMain.handle('oauth:github', async (_e, { clientId, clientSecret, embedded }) => {
+  let win = null;
+  const open = embedded ? (u) => { win = _authWin(u); } : _open;
+  try { return await oauth.githubLogin({ clientId, clientSecret, open }); }
   catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  finally { try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) {} }
 });
 ipcMain.handle('oauth:github_device_start', async (_e, { clientId }) => {
   try { return await oauth.githubDeviceStart({ clientId }); }
