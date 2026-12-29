@@ -590,9 +590,10 @@ const state = { view:'graph', sel:null, graphIds:new Set(), hover:null, topic:''
 const SRV = { base: 'http://127.0.0.1:8791', ok: false };
 function setBadge(){
   const b = document.getElementById('srvbadge'); if(!b) return;
-  b.textContent = SRV.ok ? '● 查询服务在线' : '○ 离线（内置包）';
-  b.style.color = SRV.ok ? '#1f9d55' : 'var(--muted)';
-  b.style.borderColor = SRV.ok ? '#bfe6cd' : 'var(--line)';
+  let txt = '○ 本地（内置包）', col = 'var(--muted)', brd = 'var(--line)';
+  if(onlineMode()){ txt = '● 联网（OpenAlex）'; col = '#1f9d55'; brd = '#bfe6cd'; }
+  else if(SRV.ok){ txt = '● 本地查询服务'; col = '#1f9d55'; brd = '#bfe6cd'; }
+  b.textContent = txt; b.style.color = col; b.style.borderColor = brd;
 }
 function srvAdapt(r){
   return { i:r.id, t:String(r.title||''), y:r.year||0, c:r.cited||0, v:r.venue||'',
@@ -2582,7 +2583,7 @@ document.getElementById('fjsearch').oninput = e => { fmState.q = e.target.value.
 const OA_BASE = 'https://api.openalex.org';
 const OA_SEL = 'select=id,title,publication_year,cited_by_count,doi,primary_location,authorships,primary_topic,referenced_works,related_works,open_access,best_oa_location,type';
 function oaKey(){ return localStorage.getItem('ym_oa_key') || ''; }
-function onlineMode(){ const m = localStorage.getItem('ym_mode'); return m ? (m === 'online') : !!oaKey(); }
+function onlineMode(){ const m = localStorage.getItem('ym_mode'); return m ? (m === 'online') : true; }
 let _oaSearchT = null, _oaHits = [], _fmCountTried = {}, _oaSubMap = null;
 let OA_CACHE = {}, _oaCacheDirty = false, _oaCacheT = null, _oaCacheReady = null;
 function oaCacheLoad(){
@@ -2763,6 +2764,7 @@ function fvSyncOnlineBtn(){
     b.classList.toggle('on', on);
     b.title = on ? '当前：联网（OpenAlex 全库）· 点击切回本地 40 万篇' : '当前：本地 40 万篇 · 点击切到联网（OpenAlex 全库）';
   });
+  try{ setBadge(); }catch(_){}
 }
 async function _oaMaybeCounts(){
   if(!onlineMode()) return;
