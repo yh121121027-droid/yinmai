@@ -2636,19 +2636,27 @@ function fmHeadSync(){
 }
 let fmAnim = null;
 function stopFmAnim(){ if(fmAnim){ cancelAnimationFrame(fmAnim); fmAnim = null; } }
-function ballDraggable(svg, gg, tap){
-  let active = false, sx = 0, sy = 0, moved = false;
+function ballDraggable(svg, gg, tap, onMove){
+  let active = false, sx = 0, sy = 0, moved = false, ox = 0, oy = 0;
   const toV = ev => {
     const r = svg.getBoundingClientRect();
     const vb = (svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) ? svg.viewBox.baseVal : {width: r.width || 1, height: r.height || 1};
     return { x: (ev.clientX - r.left) * vb.width / (r.width || 1), y: (ev.clientY - r.top) * vb.height / (r.height || 1) };
   };
-  gg.addEventListener('mousedown', ev => { active = true; moved = false; const p = toV(ev); sx = p.x; sy = p.y; ev.stopPropagation(); ev.preventDefault(); });
+  gg.addEventListener('mousedown', ev => {
+    active = true; moved = false; ox = gg.__dx || 0; oy = gg.__dy || 0;
+    const p = toV(ev); sx = p.x; sy = p.y;
+    ev.stopPropagation(); ev.preventDefault();
+  });
   window.addEventListener('mousemove', ev => {
     if(!active) return;
-    const p = toV(ev), dx = p.x - sx, dy = p.y - sy;
-    if(!moved && Math.abs(dx) + Math.abs(dy) > 4) moved = true;
-    if(moved) gg.setAttribute('transform', 'translate(' + dx + ',' + dy + ')');
+    const p = toV(ev), dx = ox + p.x - sx, dy = oy + p.y - sy;
+    if(!moved && Math.abs(p.x - sx) + Math.abs(p.y - sy) > 4) moved = true;
+    if(moved){
+      gg.__dx = dx; gg.__dy = dy;
+      gg.setAttribute('transform', 'translate(' + dx + ',' + dy + ')');
+      if(onMove) { try { onMove(dx, dy); } catch (e) {} }
+    }
   });
   window.addEventListener('mouseup', () => { if(active){ active = false; if(moved) gg.__dragged = true; } });
   gg.onclick = ev => { if(gg.__dragged){ gg.__dragged = false; return; } if(tap) tap(ev); };
@@ -2744,12 +2752,15 @@ function drawFieldMap(){
       if(it.kind === 'field'){ fmState = {mode:'subs', fid: it.fid, q:''}; drawFieldMap(); _oaMaybeCounts(); }
       else if(it.kind === 'sub'){ enterFieldSub(it.fid, it.sf); }
       else { if(it.sid && onlineMode()) oaEnterJournal(it.sid, it.jname); else enterJournal(it.jname, it.fmap); }
-    });
+    }, () => { try { _fmRedrawXLinks(); } catch(e){} });
     it.el = gg;
+    try { gg.__fmItem = it; } catch(e){}
     g.appendChild(gg);
   }
   const xballs = [], xlinks = [];
+  const xg = ns('g');
   if(showCross){
+    svgMap.appendChild(xg);
     const xplaced = [];
     const occ = placed.map(p => {
       const lw = _tw(p.nm || '', p.fs || 12) + 10;
@@ -2802,39 +2813,59 @@ function drawFieldMap(){
       tt.setAttribute('paint-order', 'stroke'); tt.setAttribute('stroke', TV('--panel','#ffffff')); tt.setAttribute('stroke-width', '4');
       gg.appendChild(tt);
       const tipNode = ns('title'); tipNode.textContent = (A.label || '') + ' × ' + (B.label || ''); gg.appendChild(tipNode);
-      ballDraggable(svgMap, gg, () => enterFieldPair(c.a, c.b));
-      xballs.push({el: gg, A, B, bx: bx, by: by});
+      const xbObj = {el: gg, A, B, bx: bx, by: by, r: r};
+      ballDraggable(svgMap, gg, () => enterFieldPair(c.a, c.b), () => { try { _fmRedrawXLinks(); } catch(e){} });
+      xballs.push(xbObj);
       xplaced.push({x: bx, y: by, R: Rx, lb: mkLB(bx, by)});
-      xlinks.push({ x1: A.x, y1: A.y, ra: A.r, x2: bx, y2: by, rb: r });
-      xlinks.push({ x1: B.x, y1: B.y, ra: B.r, x2: bx, y2: by, rb: r });
-      g.appendChild(gg);
+      xlinks.push({ A: A, B: B, X: xbObj });
+      xlinks.push({ A: B, B: A, X: xbObj });
+      xg.appendChild(gg);
     }
-    // 交叉球 → 两个母领域 的连线（画在球下层，虚线淡色；太近就只留球）
+    // 交叉球 → 两个母领域 的连线（画在大球上层、交叉球下层：穿过别的球时也看得见）
     if(xlinks.length){
-      const lg = ns('g'); lg.setAttribute('class', 'xlink');
+      const lg = ns('g'); lg.setAttribute('class', 'xlink'); lg.setAttribute('pointer-events', 'none');
       xlinks.forEach(L => {
-        const dx = L.x2 - L.x1, dy = L.y2 - L.y1, d = Math.hypot(dx, dy) || 1;
-        if(d <= L.ra + L.rb + 8) return;
-        const ux = dx / d, uy = dy / d;
-        const p1x = L.x1 + ux * (L.ra + 2), p1y = L.y1 + uy * (L.ra + 2);
-        const p2x = L.x2 - ux * (L.rb + 2), p2y = L.y2 - uy * (L.rb + 2);
-        const px = (p1x + p2x) / 2, py = (p1y + p2y) / 2;
-        const bend = Math.min(26, d * 0.08);
-        const nx = -(p2y - p1y) / d * bend, ny = (p2x - p1x) / d * bend;
         const ln = ns('path');
-        ln.setAttribute('d', 'M' + p1x.toFixed(1) + ',' + p1y.toFixed(1) + ' Q' + (px + nx).toFixed(1) + ',' + (py + ny).toFixed(1) + ' ' + p2x.toFixed(1) + ',' + p2y.toFixed(1));
         ln.setAttribute('fill', 'none');
         ln.setAttribute('stroke', curScheme().cross);
         ln.setAttribute('stroke-width', '1.4');
         ln.setAttribute('stroke-opacity', '0.55');
         ln.setAttribute('stroke-dasharray', '4 4');
         ln.setAttribute('stroke-linecap', 'round');
+        L.el = ln;
         lg.appendChild(ln);
       });
-      svgMap.insertBefore(lg, g);
+      window._fmXLinkGroup = lg; window._fmXLinkData = xlinks;
+      try { _fmRedrawXLinks(); } catch (e) {}
+      svgMap.insertBefore(lg, xg);
     }
   }
+  function _fmRedrawXLinks(){
+    const lg = window._fmXLinkGroup;
+    if (!lg || !lg.parentNode) return;
+    const paths = lg.querySelectorAll('path');
+    if (!paths.length) return;
+    // 从当前 DOM 的交叉球与母球位置重新算（拖动偏移存在 __dx/__dy 上）
+    const list = window._fmXLinkData || [];
+    list.forEach(L => {
+      const p = L.el; if (!p) return;
+      const ax = L.A.x + ((L.A.el && L.A.el.__dx) || 0), ay = L.A.y + ((L.A.el && L.A.el.__dy) || 0);
+      const bx = L.X.bx + ((L.X.el && L.X.el.__dx) || 0), by = L.X.by + ((L.X.el && L.X.el.__dy) || 0);
+      const ra = L.A.r, rb = L.X.r;
+      const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1;
+      if (d <= ra + rb + 8) { p.setAttribute('d', ''); return; }
+      const ux = dx / d, uy = dy / d;
+      const p1x = ax + ux * (ra + 2), p1y = ay + uy * (ra + 2);
+      const p2x = bx - ux * (rb + 2), p2y = by - uy * (rb + 2);
+      const mx = (p1x + p2x) / 2, my = (p1y + p2y) / 2;
+      const bend = Math.min(26, d * 0.08);
+      const nx = -(p2y - p1y) / d * bend, ny = (p2x - p1x) / d * bend;
+      p.setAttribute('d', 'M' + p1x.toFixed(1) + ',' + p1y.toFixed(1) + ' Q' + (mx + nx).toFixed(1) + ',' + (my + ny).toFixed(1) + ' ' + p2x.toFixed(1) + ',' + p2y.toFixed(1));
+    });
+  }
+  window._fmRedrawXLinks = _fmRedrawXLinks;
 }
+
 document.getElementById('fmode_field').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
 document.getElementById('fmode_journal').onclick = () => { fmState = {mode:'journals', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
 document.getElementById('fvback').onclick = () => { fmState = {mode:'fields', fid:null, q:''}; drawFieldMap(); _oaMaybeCounts(); };
