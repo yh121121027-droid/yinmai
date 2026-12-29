@@ -1330,6 +1330,14 @@ function openReaderForWork(w){
     orig: (pdfLocal || pdf) ? { path: pdfLocal || '', url: pdf || '' } : null,
     zh: zhpdf ? { path: zhpdf } : null,
     compare: !!zhpdf,
+    onTranslate: async () => {
+      const g0 = byId.get(w.i) || g || w;
+      if (!g0) return null;
+      if (g0.zhpdf) return { zh: g0.zhpdf };
+      try { await pdfFullTranslate(g0); } catch (e) { try { toast('翻译没成：' + ((e && e.message) || e)); } catch (_) {} }
+      if (w.zhpdf) return { zh: w.zhpdf };
+      return g0.zhpdf ? { zh: g0.zhpdf } : null;
+    },
   });
 }
 function libPutZh(w){

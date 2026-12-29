@@ -119,6 +119,9 @@
       zhMode: 'pdf',
       zhText: null,
       zhTextTok: 0,
+      undo: [],
+      busyTr: false,
+      onTranslate: (typeof o.onTranslate === 'function') ? o.onTranslate : null,
       fs: (function(){ try { const v = parseInt(localStorage.getItem('ym_rdr_fs') || '15', 10); return (v >= 11 && v <= 28) ? v : 15; } catch (e) { return 15; } })(),
     };
     buildDOM();
@@ -151,17 +154,26 @@
       return;
     }
     const btnCmp = document.getElementById('ymrdrCmp');
-    btnCmp.disabled = !R.hasZh;
-    btnCmp.title = R.hasZh ? '原文与译文并排对照' : '这篇还没有译文 PDF：先回「我的文库」或详情里点「全文翻译成中文 PDF」';
+    btnCmp.disabled = !(R.hasZh || R.onTranslate);
+    btnCmp.title = R.hasZh ? '原文与译文并排对照' : (R.onTranslate ? '还没有译文：点这里现场整篇翻译并并排对照' : '这篇还没有译文 PDF');
     paintZhMode();
     if (R.hasZh && o.compare !== false) setCompare(true);
     else layout();
+    // 恢复上次这个窗口的缩放 / 双语模式 / 字号
+    try {
+      const vv = JSON.parse(localStorage.getItem('ym_rdr_view_' + R.id) || 'null');
+      if (vv && vv.zoom && vv.zoom >= 0.5 && vv.zoom <= 3) { R.zoom = vv.zoom; }
+      if (vv && vv.fs && vv.fs >= 11 && vv.fs <= 28) R.fs = vv.fs;
+      if (vv && (vv.zhMode === 'text' || vv.zhMode === 'pdf')) R.zhMode = vv.zhMode;
+      if (R.zoom !== 1 || (vv && vv.zhMode)) layout();
+    } catch (e) {}
     renderAnnList();
     status();
   }
 
   function close(silent) {
     if (!R) return;
+    try { saveAnn(); localStorage.setItem('ym_rdr_view_' + R.id, JSON.stringify({ zoom: R.zoom, zhMode: R.zhMode, fs: R.fs, at: Date.now() })); } catch (e) {}
     const cb = R.onClose;
     try { document.getElementById('ymrdr') && document.getElementById('ymrdr').remove(); } catch (e) {}
     try { document.getElementById('ymrdrEdit') && document.getElementById('ymrdrEdit').remove(); } catch (e) {}
@@ -189,7 +201,10 @@
     d.id = 'ymrdr';
     d.innerHTML = ''
       + '<div id="ymrdrBar">'
+      + '<button id="ymrdrBack" title="返回（批注已自动保存）">← 返回</button>'
       + '<span class="rdrTtl" id="ymrdrTitle"></span>'
+      + '<button id="ymrdrUndo" title="撤销上一步批注/高亮改动">↶ 撤销</button>'
+      + '<button id="ymrdrSave" title="保存批注、缩放、字号">💾 保存</button>'
       + '<button id="ymrdrZoomOut" title="缩小 (Ctrl+滚轮 / -)">−</button>'
       + '<span id="ymrdrZoomPct" style="min-width:38px;text-align:center">100%</span>'
       + '<button id="ymrdrZoomIn" title="放大 (Ctrl+滚轮 / =)">+</button>'
@@ -256,10 +271,37 @@
 
   function bindBar() {
     document.getElementById('ymrdrClose').onclick = () => close();
+    document.getElementById('ymrdrBack').onclick = () => close();
+    document.getElementById('ymrdrUndo').onclick = () => undoAnn();
+    document.getElementById('ymrdrSave').onclick = () => saveAll();
     document.getElementById('ymrdrZoomIn').onclick = () => stepZoom(1);
     document.getElementById('ymrdrZoomOut').onclick = () => stepZoom(-1);
     document.getElementById('ymrdrZoomFit').onclick = () => { R.zoom = 1; applyZoom(); };
-    document.getElementById('ymrdrCmp').onclick = () => { if (!R.hasZh) return; setCompare(!R.compare); };
+    document.getElementById('ymrdrCmp').onclick = async () => {
+      if (!R) return;
+      if (R.hasZh) { setCompare(!R.compare); return; }
+      if (!R.onTranslate) { try { tip('还没有译文：先回详情页点「全文翻译成中文 PDF」'); } catch (e) {} return; }
+      if (R.busyTr) return;
+      R.busyTr = true;
+      status('还没有译文：正在整篇翻译（首次要几分钟，完成后自动并排显示）…');
+      try {
+        const res = await R.onTranslate();
+        const zsrc = res && res.zh;
+        if (!zsrc) { try { tip('翻译没成，看提示信息'); } catch (e) {} status(); return; }
+        const zb = await bytesOf({ path: zsrc });
+        if (!zb) { status('译文文件读不出来：' + zsrc); return; }
+        R.zhText = null;
+        R.cols.R = await makeCol('R', zb);
+        R.hasZh = true;
+        const btn = document.getElementById('ymrdrCmp');
+        if (btn) { btn.disabled = false; btn.title = '原文与译文并排对照'; }
+        R.busyTr = false;
+        setCompare(true);
+      } catch (e) {
+        R.busyTr = false;
+        status('翻译出错：' + ((e && e.message) || e));
+      }
+    };
     document.getElementById('ymrdrZhPdf').onclick = () => setZhMode('pdf');
     document.getElementById('ymrdrZhTxt').onclick = () => setZhMode('text');
     document.getElementById('ymrdrFsUp').onclick = () => changeFs(1);
@@ -288,12 +330,35 @@
       if (!R.editTarget) { closeEdit(); return; }
       const tx = document.getElementById('ymrdrEditTx').value.trim();
       const t = R.editTarget;
+      pushUndo();
       if (t.kind === 'n') { if (!tx) { removeAnn(t); closeEdit(); return; } t.text = tx; }
       else { t.note = tx; }
       saveAnn(); repaintOverlays(); renderAnnList(); updateAnnN(); closeEdit();
     };
     // 阻止点击编辑器时跑到别处
     ed.addEventListener('mousedown', e => e.stopPropagation());
+  }
+
+  function pushUndo() {
+    if (!R) return;
+    try {
+      R.undo.push(JSON.stringify(R.ann));
+      if (R.undo.length > 40) R.undo.shift();
+    } catch (e) {}
+  }
+  function undoAnn() {
+    if (!R || !R.undo.length) { try { tip('没有可撤销的上一步'); } catch (e) {} return; }
+    try {
+      R.ann = JSON.parse(R.undo.pop());
+      saveAnn(); repaintOverlays(); renderAnnList(); updateAnnN();
+      try { tip('已撤销上一步'); } catch (e) {}
+    } catch (e) {}
+  }
+  function saveAll() {
+    if (!R) return;
+    saveAnn();
+    try { localStorage.setItem('ym_rdr_view_' + R.id, JSON.stringify({ zoom: R.zoom, zhMode: R.zhMode, fs: R.fs, at: Date.now() })); } catch (e) {}
+    try { tip('已保存：批注 ' + (R.ann.h.length + R.ann.n.length) + ' 条，缩放 ' + Math.round(R.zoom * 100) + '%，字号 ' + R.fs + 'px'); } catch (e) {}
   }
 
   function setTool(t) {
@@ -673,6 +738,7 @@
       const nx = (e.clientX - rect.left) / rect.width;
       const ny = (e.clientY - rect.top) / rect.height;
       if (R.tool === 'note') {
+        pushUndo();
         const a = { kind: 'n', id: uid(), p: rec.idx + 1, x: clamp01(nx), y: clamp01(ny), text: '', ts: Date.now() };
         R.ann.n.push(a);
         saveAnn(); paintOverlay(col, rec); renderAnnList(); updateAnnN();
@@ -707,6 +773,7 @@
         const w = Math.abs(nx1 - x0), h = Math.abs(ny1 - y0);
         try { tmp.remove(); } catch (e2) {}
         if (!moved || w < 0.008 || h < 0.008) return;
+        pushUndo();
         const a = { kind: 'h', id: uid(), p: rec.idx + 1, x, y, w, h, c: R.color, note: '', q: '', ts: Date.now() };
         R.ann.h.push(a);
         let q = '';
@@ -747,6 +814,7 @@
 
   function removeAnn(a) {
     if (!R || !a) return;
+    pushUndo();
     if (a.kind === 'n') R.ann.n = R.ann.n.filter(x => x.id !== a.id);
     else R.ann.h = R.ann.h.filter(x => x.id !== a.id);
     saveAnn(); repaintOverlays(); renderAnnList(); updateAnnN();
