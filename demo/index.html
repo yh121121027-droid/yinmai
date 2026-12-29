@@ -3031,6 +3031,27 @@ document.getElementById('fomode').onclick = _modeClick;
 document.getElementById('lv_mode').onclick = _modeClick;
 fvSyncOnlineBtn();
 
+function updProgShow(){
+  let d = document.getElementById('updprog');
+  if(!d){
+    d = document.createElement('div'); d.id = 'updprog';
+    d.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:950;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:300px;max-width:90vw;box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:12px;color:var(--text)';
+    d.innerHTML = '<div id="updprogTxt" style="font-family:var(--mono);font-size:12px;margin-bottom:6px">正在下载更新…</div><div style="height:6px;border-radius:99px;background:var(--soft,#eee);overflow:hidden"><div id="updprogBar" style="height:100%;width:0;background:var(--accent,#2f6fed)"></div></div>';
+    document.body.appendChild(d);
+  }
+  d.style.display = 'block';
+  return d;
+}
+function updProgSet(p){
+  const d = updProgShow();
+  const txt = document.getElementById('updprogTxt'), bar = document.getElementById('updprogBar');
+  const got = (p && p.got) || 0, total = (p && p.total) || 0;
+  const mb = (got / 1048576).toFixed(1), tot = total ? (total / 1048576).toFixed(1) : 0;
+  const pct = total ? Math.min(100, Math.round(got * 100 / total)) : 0;
+  if(txt) txt.textContent = '正在下载更新 ' + pct + '% · ' + mb + ' / ' + (tot ? tot : '?') + ' MB' + (p && p.done ? '（正在校验…）' : '');
+  if(bar) bar.style.width = pct + '%';
+}
+function updProgHide(){ const d = document.getElementById('updprog'); if(d) d.remove(); }
 async function checkUpdate(silent){
   try{
     const r = (window.ymApp && window.ymApp.checkUpdate) ? await window.ymApp.checkUpdate() : { ok: false, error: '没带更新通道' };
@@ -3042,7 +3063,9 @@ async function checkUpdate(silent){
         const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
         if(!a){ if(r.url) window.ymOAuth.open(r.url); return; }
         toast('开始下载更新 v' + r.latest + ((a.size || 0) > 0 ? '（' + Math.round(a.size / 1048576) + ' MB）' : '') + '…');
-        const dr = (window.ymApp && window.ymApp.downloadUpdate) ? await window.ymApp.downloadUpdate({ url: a.url, name: a.name }) : { ok: false, error: '没带下载通道' };
+        try{ if(window.ymApp && window.ymApp.onUpdateProgress){ window.ymApp.onUpdateProgress(p => updProgSet(p)); updProgShow(); } }catch(_){}
+        let dr = { ok: false, error: '没带下载通道' };
+        try{ if(window.ymApp && window.ymApp.downloadUpdate) dr = await window.ymApp.downloadUpdate({ url: a.url, name: a.name }); } finally { setTimeout(updProgHide, 400); }
         if(dr && dr.ok){
           try{
             const snap = { at: new Date().toISOString(), from: r.current, to: r.latest, ls: {} };

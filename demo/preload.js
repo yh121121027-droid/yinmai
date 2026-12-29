@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('ymApp', {
   downloadUpdate: (p) => ipcRenderer.invoke('app:downloadUpdate', p),
   runInstaller: (p) => ipcRenderer.invoke('app:runInstaller', p),
   backupState: (p) => ipcRenderer.invoke('app:backupState', p),
+  onUpdateProgress: (cb) => { ipcRenderer.on('app:updateProgress', (_e, p) => { try { cb(p); } catch (e) {} }); },
 });
 
 contextBridge.exposeInMainWorld('ymAI', {
