@@ -1,5 +1,21 @@
 # 更新日志
 
+## v0.1.0 增补（2026-12-29 晚）
+
+### 安全与依赖
+- electron 33.4.11 → 45.8.2；pdfjs-dist 3.11.174 → 6.5.438（修 CVE-2024-4367，legacy 版经 esbuild 打成 IIFE 放 lib/）；overrides tar≥8.0.2 / minimatch≥11.0.8 / semver≥7.8.6。
+- Dependabot 开放告警 83 → 0；npm audit 0。
+- git 历史中的旧 OAuth Client Secret 已用 filter-repo 全部替换为 ***REMOVED*** 并强推（旧值仍需在 GitHub / ORCID 后台轮换）。
+
+### 功能与修复
+- 默认联网（无 key 也能切联网，走共享额度并提示领免费 key）；OpenAlex Key 保存前先调接口验证；401 明确提示且不自动删 key。
+- 状态徽章按数据源显示：● 联网（OpenAlex）/ ● 本地查询服务 / ○ 本地（内置包）。
+- 修复「我的」下拉菜单被领域视图压住点不到（z-index 700）；toast 提到 900。
+- 设置 →「支持引脉（打赏）」：微信赞赏码（demo/assets/donate_wx.png），缺图自动隐藏。
+
+### 文档
+- README：宏伟构想、商业模式（课题组团队版 + 翻译/OCR 单位额度）、联系与合作、支持引脉、许可证双许可说明；新增 CLA.md、SECURITY.md、docs/SIGNING.md（签名三方案）。
+
 ## v0.1.0 (2026-12-29)
 
 首个公开测试版（Windows x64，AGPL-3.0）。
