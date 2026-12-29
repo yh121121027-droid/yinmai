@@ -458,6 +458,8 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
         <div id="lvacts" class="lvrow">
           <button id="lvgraph" class="libbtn">打开知识图谱</button>
           <button id="lvimport" class="libbtn">导入 PDF / ZIP</button>
+          <button id="lvshare" class="libbtn" title="把当前文库/图谱导出为一串构筑码，发给别人导入">分享构筑码</button>
+          <button id="lvdeck" class="libbtn" title="粘贴别人的构筑码，直接复刻他的文库">导入构筑码</button>
           <button id="lvexport" class="libbtn">导出参考文献</button>
           <select id="lvexfmt" class="libbtn" style="padding:3px 6px" title="导出格式">
             <option value="gbt">GB/T 7714</option>
@@ -2033,6 +2035,121 @@ function openCard(){
   };
 }
 
+
+/* ==================== 构筑分享（类炉石构筑码）+ 轻社交（关注 / 私信） ==================== */
+const FOLLOW_KEY = 'ym_follows_v1', DM_KEY = 'ym_dms_v1';
+function followsAll(){ try{ return JSON.parse(localStorage.getItem(FOLLOW_KEY) || '[]') || []; }catch(e){ return []; } }
+function followsSave(a){ try{ localStorage.setItem(FOLLOW_KEY, JSON.stringify(a || [])); }catch(e){} }
+function dmsAll(){ try{ return JSON.parse(localStorage.getItem(DM_KEY) || '[]') || []; }catch(e){ return []; } }
+function dmsSave(a){ try{ localStorage.setItem(DM_KEY, JSON.stringify(a || [])); }catch(e){} }
+function _b64url(u8){ let sbin = ''; for(let i = 0; i < u8.length; i++) sbin += String.fromCharCode(u8[i]); return btoa(sbin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
+function _unb64url(t){ t = String(t).replace(/-/g, '+').replace(/_/g, '/'); const pad = t.length % 4 ? '='.repeat(4 - (t.length % 4)) : ''; const sbin = atob(t + pad); const u8 = new Uint8Array(sbin.length); for(let i = 0; i < sbin.length; i++) u8[i] = sbin.charCodeAt(i); return u8; }
+function _bySnap(){
+  const u = state.user; const p = u ? profOf(u.uid) : null;
+  if(!p) return null;
+  return { uid: p.uid, name: p.name || '', org: p.org || '', fields: (p.fields || []).slice(0, 6), orcid: (Object.keys(p.bindings || {}).find(x => x.indexOf('orcid:') === 0) || '').replace('orcid:', ''), gh: (Object.keys(p.bindings || {}).find(x => x.indexOf('github:') === 0) || '').replace('github:', '') };
+}
+async function deckEncode(lib){
+  const payload = { v: 1, app: 'yinmai', name: lib.name || '未命名文库', at: Date.now(), by: _bySnap(),
+    works: (lib.works || []).map(w => ({ i: w.i, t: w.t, y: w.y || '', c: w.c || 0, a: w.a || '', doi: w.doi || '' })) };
+  const json = JSON.stringify(payload);
+  try{
+    const ab = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    return 'YM1G.' + _b64url(new Uint8Array(ab));
+  }catch(e){
+    return 'YM1.' + _b64url(new TextEncoder().encode(json));
+  }
+}
+async function deckDecode(code){
+  code = String(code || '').trim().replace(/\s+/g, '');
+  if(code.indexOf('YM1G.') === 0){
+    const u8 = _unb64url(code.slice(5));
+    const ab = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return JSON.parse(new TextDecoder().decode(ab));
+  }
+  if(code.indexOf('YM1.') === 0) return JSON.parse(new TextDecoder().decode(_unb64url(code.slice(4))));
+  throw new Error('不是引脉构筑码（应以 YM1G. 或 YM1. 开头）');
+}
+function _socialDlg(title, inner){
+  let d = document.getElementById('socdlg'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'socdlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:700';
+  d.innerHTML = '<div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:520px;max-width:94vw;max-height:86vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="display:flex;align-items:center;margin-bottom:10px"><b>' + title + '</b><button id="socClose" class="fmbtn" style="margin-left:auto">关闭</button></div>'
+    + inner + '</div>';
+  document.body.appendChild(d);
+  document.getElementById('socClose').onclick = () => d.remove();
+  return d;
+}
+document.getElementById('lvshare').onclick = async () => {
+  try{
+    const L = libById(libSel) || LIBS[0];
+    if(!L || !(L.works || []).length){ toast('先建一个文库并加入论文，再分享'); return; }
+    const code = await deckEncode(L);
+    const d = _socialDlg('分享构筑码 · ' + esc(L.name),
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">别人把这段代码粘贴到「导入构筑码」，就能复刻这个文库（' + L.works.length + ' 篇）和图谱关系，像炉石传说的套牌码。</div>'
+      + '<textarea id="deckOut" rows="5" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:11px;padding:8px;border:1px solid var(--line);border-radius:8px;resize:vertical">' + esc(code) + '</textarea>'
+      + '<div style="display:flex;gap:8px;margin-top:8px"><button id="deckCopy" class="fmbtn on">复制构筑码</button><span id="deckMsg" style="font-size:12px;color:var(--muted)"></span></div>');
+    document.getElementById('deckCopy').onclick = async () => {
+      try{ await navigator.clipboard.writeText(code); document.getElementById('deckMsg').textContent = '已复制（' + code.length + ' 字符）'; }
+      catch(e){ const ta = document.getElementById('deckOut'); ta.select(); document.execCommand('copy'); document.getElementById('deckMsg').textContent = '已复制'; }
+    };
+  }catch(e){ toast('生成构筑码失败：' + ((e && e.message) || e)); }
+};
+document.getElementById('lvdeck').onclick = () => {
+  const d = _socialDlg('导入构筑码',
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">粘贴别人的引脉构筑码（YM1G.… / YM1.…），导入后会在「我的文库」新建一个同名文库。</div>'
+    + '<textarea id="deckIn" rows="5" placeholder="粘贴构筑码…" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:11px;padding:8px;border:1px solid var(--line);border-radius:8px;resize:vertical"></textarea>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><button id="deckGo" class="fmbtn on">导入</button><span id="deckMsg2" style="font-size:12px;color:var(--muted)"></span></div><div id="deckBy" style="margin-top:10px"></div>');
+  document.getElementById('deckGo').onclick = async () => {
+    try{
+      const msg = t => { const el = document.getElementById('deckMsg2'); if(el) el.textContent = t; };
+      const j = await deckDecode(document.getElementById('deckIn').value || '');
+      if(!j || !Array.isArray(j.works)){ msg('构筑码里没有论文'); return; }
+      const L = libCreate((j.name || '导入的构筑').slice(0, 60) + ' · 来自' + ((j.by && j.by.name) || '匿名'));
+      j.works.slice(0, 2000).forEach(w => { if(w && w.i) libAddWork(L, { i: w.i, t: w.t || '', y: w.y || '', c: w.c || 0, a: w.a || '', doi: w.doi || '' }); });
+      saveLibs(); renderLibList(); renderLibMain();
+      msg('已导入 ' + L.works.length + ' 篇 → 新文库「' + L.name + '」');
+      const by = j.by || null; const box = document.getElementById('deckBy');
+      if(by && box){
+        const fol = followsAll(); const isF = fol.some(x => (by.uid && x.uid === by.uid) || (by.name && x.name === by.name));
+        box.innerHTML = '<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;gap:10px;align-items:center">'
+          + '<div style="width:40px;height:40px;border-radius:50%;background:' + _profColor(by.uid || by.name) + ';color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center">' + esc(String(by.name || '?').charAt(0).toUpperCase() || '?') + '</div>'
+          + '<div style="flex:1;font-size:12.5px"><b>' + esc(by.name || '匿名作者') + '</b>'
+          + (by.org ? ' · ' + esc(by.org) : '')
+          + '<div style="color:var(--muted);font-size:11.5px">' + (by.orcid ? 'ORCID ' + esc(by.orcid) + ' · ' : '') + (by.fields && by.fields.length ? by.fields.map(esc).join(' / ') : '') + '</div></div>'
+          + '<button id="socFollow" class="fmbtn' + (isF ? '' : ' on') + '">' + (isF ? '已关注' : '关注') + '</button>'
+          + '<button id="socDm" class="fmbtn">私信</button></div>';
+        document.getElementById('socFollow').onclick = () => {
+          const f = followsAll(); const i = f.findIndex(x => (by.uid && x.uid === by.uid) || (by.name && x.name === by.name));
+          if(i >= 0){ f.splice(i, 1); followsSave(f); toast('已取消关注 ' + (by.name || '')); }
+          else { f.push(Object.assign({ at: Date.now() }, by)); followsSave(f); toast('已关注 ' + (by.name || '')); }
+          const btn = document.getElementById('socFollow');
+          const now = followsAll().some(x => (by.uid && x.uid === by.uid) || (by.name && x.name === by.name));
+          btn.textContent = now ? '已关注' : '关注'; btn.classList.toggle('on', !now);
+        };
+        document.getElementById('socDm').onclick = () => openDm(by);
+      }
+    }catch(e){ document.getElementById('deckMsg2').textContent = '导入失败：' + ((e && e.message) || e); }
+  };
+};
+function openDm(by){
+  const dms = dmsAll().filter(m => by && ((m.to === (by.uid || by.name))));
+  const hist = dms.map(m => '<div style="font-size:12px;padding:5px 8px;margin:4px 0;border-radius:8px;' + (m.mine ? 'background:var(--soft);' : 'border:1px solid var(--line);') + '"><span style="color:var(--muted);font-family:var(--mono);font-size:10.5px">' + new Date(m.at).toLocaleString() + ' · ' + (m.sent ? '已发' : '本地草稿') + '</span><div>' + esc(m.text) + '</div></div>').join('') || '<div style="font-size:12px;color:var(--muted)">还没有消息。</div>';
+  const d = _socialDlg('私信 · ' + esc((by && (by.name || by.uid)) || ''),
+    '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">这块没有服务器：消息先存在本机（草稿）；要真发给对方需要部署 server/ 里的中转（后续云存档一起上）。</div>'
+    + '<div style="max-height:180px;overflow:auto;margin-bottom:8px">' + hist + '</div>'
+    + '<textarea id="dmText" rows="3" placeholder="写点什么…" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:13px"></textarea>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><button id="dmSend" class="fmbtn on">保存消息</button><span id="dmMsg" style="font-size:12px;color:var(--muted)"></span></div>');
+  document.getElementById('dmSend').onclick = () => {
+    const t = (document.getElementById('dmText').value || '').trim();
+    if(!t){ document.getElementById('dmMsg').textContent = '先写点字'; return; }
+    const a = dmsAll(); a.push({ to: (by && (by.uid || by.name)) || '', toName: (by && by.name) || '', text: t.slice(0, 500), at: Date.now(), mine: true, sent: false });
+    dmsSave(a); document.getElementById('dmText').value = '';
+    document.getElementById('dmMsg').textContent = '已存到本机（草稿，未联网发送）';
+  };
+}
+// 资料对话框里加「关注 / 私信记录」入口
 document.getElementById('btnprofile').onclick = () => openProfileDlg(false);
 document.getElementById('btncard').onclick = () => openCard();
 document.getElementById('btncard2').onclick = () => openCard();
