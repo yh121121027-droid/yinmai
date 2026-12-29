@@ -194,7 +194,7 @@ main{flex:1;display:flex;min-height:0}
 #dlgbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 #dlgbtns button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
 #dlgbtns button:last-child{background:var(--accent);color:#fff;border-color:var(--accent)}
-#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:600;background:#1c2030;color:#fff;font-size:12.5px;
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:900;background:#1c2030;color:#fff;font-size:12.5px;
   padding:8px 16px;border-radius:10px;display:none;max-width:70vw}
 
 /* 字体：英文 Times New Roman；中文 正文宋体 / 可点击处黑体 / 标题黑体 / 摘要楷体 */
@@ -2624,7 +2624,21 @@ function oaCacheReset(){
   OA_CACHE = {}; _oaCacheDirty = false;
   try{ if(window.ymOaCache && window.ymOaCache.clear) window.ymOaCache.clear(); else localStorage.removeItem('ym_oa_cache'); }catch(e){}
 }
-function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m); try{ if(String(m).indexOf('429') >= 0 || String(m).indexOf('额度') >= 0) toast('OpenAlex 今天的共享额度用完了：点右上角「Key」用邮箱领一个免费 Key'); else toast('联网：' + m); }catch(_){} }
+let _oaBadKeyCleared = false;
+function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m);
+  try{
+    if(String(m).indexOf('401') >= 0 && oaKey() && !_oaBadKeyCleared){
+      _oaBadKeyCleared = true;
+      try{ localStorage.removeItem('ym_oa_key'); }catch(_){}
+      toast('保存的 API Key 无效，已清空并改用共享额度重试');
+      _fmCountTried = {};
+      setTimeout(() => { try{ drawFieldMap(); _oaMaybeCounts(); }catch(_){} }, 400);
+      return;
+    }
+    if(String(m).indexOf('429') >= 0 || String(m).indexOf('额度') >= 0) toast('OpenAlex 额度用完了：到「我的 → 设置 → OpenAlex API Key」用邮箱领一个免费 Key（$1/天）');
+    else toast('联网：' + m);
+  }catch(_){}
+}
 async function oaGet(path){
   const k = oaKey();
   const _em = (state && state.user && state.user.email) || '';
@@ -2640,6 +2654,7 @@ async function oaGet(path){
   if(!r.ok){
     let t = ''; try{ t = await r.text(); }catch(e){}
     if(r.status === 403 && t.indexOf('key_not_activated') >= 0) throw new Error('key 还没激活，去邮箱点一下确认链接');
+    if(r.status === 401) throw new Error('API Key 无效（401）：到「我的 → 设置 → OpenAlex API Key」清空或重填');
     if(r.status === 429) throw new Error('今天的额度用完了（429）');
     throw new Error('HTTP ' + r.status);
   }
@@ -2799,7 +2814,7 @@ async function _oaMaybeCounts(){
         .filter(x => x.name && x.sid).sort((a, b) => b.n - a.n);
       drawFieldMap();
     }
-  }catch(e){ _fmCountTried = {}; console.log('OA counts:', e.message); }
+  }catch(e){ _fmCountTried = {}; console.log('OA counts:', e.message); oaToastErr(e); }
 }
 function oaSetMode(on){
   localStorage.setItem('ym_mode', on ? 'online' : 'local');
@@ -2870,7 +2885,7 @@ function openMyMenu(){
   const on = onlineMode();
   const dark = curTheme() === 'dark';
   const d = document.createElement('div'); d.id = 'mymenu';
-  d.style.cssText = 'position:fixed;right:18px;top:58px;z-index:120;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.18);min-width:236px;max-width:90vw;display:flex;flex-direction:column;gap:2px;font-size:13px';
+  d.style.cssText = 'position:fixed;right:18px;top:58px;z-index:700;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.18);min-width:236px;max-width:90vw;display:flex;flex-direction:column;gap:2px;font-size:13px';
   const head = (t) => { const h = document.createElement('div'); h.style.cssText = 'font-family:var(--mono);font-size:10.5px;color:var(--muted);padding:6px 8px 2px;letter-spacing:.05em'; h.textContent = t; d.appendChild(h); };
   const item = (label, hint, fn) => {
     const b = document.createElement('button'); b.className = 'fmbtn';
@@ -2973,7 +2988,11 @@ document.getElementById('fvuser').onclick = () => openMyMenu();
 document.getElementById('lvuser').onclick = () => openMyMenu();
 const _modeClick = () => {
   const on = onlineMode();
-  if(!on && !oaKey()){ oaKeyDlg(); return; }
+  if(!on && !oaKey()){
+    oaSetMode(true);
+    try{ toast('没填 API Key：先用共享额度（$0.10/天，很快会用完）；想要 $1/天 → 我的 → 设置 → OpenAlex API Key 用邮箱领免费的'); }catch(_){}
+    return;
+  }
   oaSetMode(!on);
 };
 document.getElementById('fomode').onclick = _modeClick;
