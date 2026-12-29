@@ -108,3 +108,8 @@ AGPL-3.0（见 LICENSE）。
 - Release 附件附带同名 `.sha256`；下载完成后应用会拉取并比对，不一致直接丢包报错。
 - 本地生成校验：`certutil -hashfile yinmai-0.1.0-setup.exe SHA256`
 - 更新不丢账号：数据在 `%APPDATA%\yinmai-demo`（localStorage / 文库 / oa_cache）。⚠️ 不要给 package.json 加顶层 `productName`——那会把数据目录改成 `%APPDATA%\引脉`，等于丢掉老用户的账号。更新前应用会自动把 `ym_*` 本地数据快照到 `%APPDATA%\yinmai-demoackup\preupdate-*.json`（保留最近 5 份）。
+
+## CI
+
+- 工作流模板在 `ci/ci.yml`（因当前 token 无 workflow 权限，未放进 .github）：仓库 Settings → Actions 启用后，把 `ci/ci.yml` 复制到 `.github/workflows/ci.yml` 提交即可。
+- 内容：`node --check` 语法检查、禁止 `demo/oauth.json` 含 secret、Windows 下跑 `tests/verify_all.js`。

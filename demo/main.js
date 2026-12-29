@@ -415,10 +415,11 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
     try {
       const sr = await _fetchT(u + '.sha256', { headers: { 'User-Agent': 'Mozilla/5.0' } }, 20000);
       if (sr.ok) {
-        const m = String(await sr.text()).match(/[0-9a-f]{64}/i);
+        const txt = String(await sr.text());
+        const m = txt.match(/([0-9a-fA-F]{64})/);
         if (m) {
           const got = crypto.createHash('sha256').update(buf).digest('hex');
-          if (got !== m[0].toLowerCase()) return { ok: false, error: 'SHA-256 不匹配，安装包可能被篡改（已丢弃）' };
+          if (got !== m[1].toLowerCase()) return { ok: false, error: 'SHA-256 不匹配，安装包可能被篡改（已丢弃）' };
           verified = true;
         }
       }

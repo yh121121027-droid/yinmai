@@ -534,8 +534,12 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
       <button id="fvupd" class="fmbtn" title="检查更新">更新</button>
       <button class="fmbtn themebtn">配色·白</button>
       <button class="fmbtn schemebtn">色系</button>
-      <span id="fvuser" style="font-size:12px;color:var(--muted)"></span>
+      <button id="fvuser" class="fmbtn" title="点击打开个人资料 / 绑定账号" style="border-color:transparent;background:transparent">未登录</button>
+      <button id="btnprofile" class="fmbtn" title="个人资料 / 绑定账号">资料</button>
+      <button id="btncard" class="fmbtn" title="学术名片（类似 ORCID 公开页）">名片</button>
       <button id="btnpw" class="fmbtn" title="修改本机账号密码">改密码</button>
+      <button id="btnprofile2" class="fmbtn" title="个人资料 / 绑定账号">资料</button>
+      <button id="btncard2" class="fmbtn" title="学术名片（类似 ORCID 公开页）">名片</button>
       <button id="btnlogout" class="fmbtn">退出</button>
     </span>
   </div>
@@ -1584,15 +1588,107 @@ function orcidValid(id){
   return (r === 10 ? 'X' : String(r)) === m[15];
 }
 function orcidFmt(id){ const m = String(id||'').replace(/[-\s]/g,'').toUpperCase(); return m.replace(/(.{4})(?=.)/g, '$1-'); }
-function signIn(user){
-  state.user = user; localStorage.setItem(SES_KEY, JSON.stringify(user)); try{ loadLibs(); }catch(e){}
-  document.getElementById('fvuser').textContent = '已登录：' + user.name;
+/* ---------- 账号档案（多方式绑定：邮箱 / GitHub / ORCID 同一个 uid） ---------- */
+const PROF_KEY = 'ym_profiles_v1', BIND_KEY = 'ym_bindings_v1';
+function profAll(){ try{ return JSON.parse(localStorage.getItem(PROF_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function profSaveAll(p){ try{ localStorage.setItem(PROF_KEY, JSON.stringify(p)); }catch(e){} }
+function bindAll(){ try{ return JSON.parse(localStorage.getItem(BIND_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function bindSaveAll(b){ try{ localStorage.setItem(BIND_KEY, JSON.stringify(b)); }catch(e){} }
+function profOf(uid){ return uid ? (profAll()[uid] || null) : null; }
+function ensureProfile(ident, name, provider){
+  const P = profAll(), B = bindAll();
+  let uid = B[ident];
+  if(!uid || !P[uid]){
+    uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    P[uid] = { uid: uid, primary: ident, name: (name || ident), bio: '', org: '', field: '', homepage: '', created: Date.now(), done: false, bindings: {} };
+    B[ident] = uid;
+  }
+  const p = P[uid];
+  if(!p.bindings) p.bindings = {};
+  if(provider) p.bindings[ident] = provider;
+  if(!p.primary) p.primary = ident;
+  profSaveAll(P); bindSaveAll(B);
+  return p;
 }
-function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; document.getElementById('fvuser').textContent = ''; try{ loadLibs(); }catch(e){} showLogin(); }
+function profLabel(ident){
+  if(!ident) return '';
+  if(ident.indexOf('github:') === 0) return 'GitHub @' + ident.slice(7);
+  if(ident.indexOf('orcid:') === 0) return 'ORCID ' + ident.slice(6);
+  return ident;
+}
+function profProvider(ident){
+  if(ident.indexOf('github:') === 0) return 'github';
+  if(ident.indexOf('orcid:') === 0) return 'orcid';
+  return 'email';
+}
+function libStoreKey(ident){ return LIB_KEY_PRE + (ident || 'anon'); }
+function readLibsRaw(ident){
+  try{
+    let raw = localStorage.getItem(libStoreKey(ident));
+    if(raw && raw.indexOf('ENC:') === 0 && window.ymAuth && window.ymAuth.open){
+      raw = window.ymAuth.open(raw.slice(4));
+      if(!raw) raw = null;
+    }
+    const arr = JSON.parse(raw || 'null');
+    return Array.isArray(arr) ? arr : null;
+  }catch(e){ return null; }
+}
+function writeLibsRaw(ident, arr){
+  try{
+    const js = JSON.stringify(arr || []);
+    if(window.ymAuth && window.ymAuth.seal){
+      const enc = window.ymAuth.seal(js);
+      if(enc){ localStorage.setItem(libStoreKey(ident), 'ENC:' + enc); return; }
+    }
+    localStorage.setItem(libStoreKey(ident), js);
+  }catch(e){}
+}
+// 把 fromIdent 的文库并入 toIdent（按文库 id / 论文 i 去重）
+function mergeLibsInto(fromIdent, toIdent){
+  if(!fromIdent || !toIdent || fromIdent === toIdent) return;
+  const src = readLibsRaw(fromIdent); if(!src || !src.length) return;
+  const dst = readLibsRaw(toIdent) || [];
+  src.forEach(L => {
+    const t = dst.find(x => x.id === L.id) || dst.find(x => x.name === L.name);
+    if(!t){ dst.push(L); return; }
+    const have = new Set((t.works || []).map(w => w.i));
+    (L.works || []).forEach(w => { if(!have.has(w.i)){ t.works.push(w); have.add(w.i); } });
+  });
+  writeLibsRaw(toIdent, dst);
+  try{ localStorage.removeItem(libStoreKey(fromIdent)); }catch(e){}
+}
+function refreshUserChip(){
+  const u = state.user;
+  const el = document.getElementById('fvuser');
+  if(!el) return;
+  if(!u){ el.textContent = '未登录'; return; }
+  const p = profOf(u.uid) || {};
+  el.textContent = '👤 ' + (p.name || u.name || '未登录');
+  el.title = '点击打开个人资料 / 绑定账号';
+}
+
+function signIn(user){
+  const ident = user.email;
+  const p = ensureProfile(ident, user.name || ident, user.m);
+  // 以主身份作为文库 key，保证从任一绑定方式登录看到同一份文库
+  const primary = p.primary || ident;
+  if(primary !== ident) mergeLibsInto(ident, primary);
+  const u = Object.assign({}, user, { uid: p.uid, ident: ident, primary: primary, email: primary });
+  state.user = u; localStorage.setItem(SES_KEY, JSON.stringify(u));
+  try{ loadLibs(); }catch(e){}
+  refreshUserChip();
+  if(!p.done){ setTimeout(() => { try{ openOnboard(); }catch(e){} }, 400); }
+}
+function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; refreshUserChip(); try{ loadLibs(); }catch(e){} showLogin(); }
 document.getElementById('btnlogout').onclick = () => signOut();
 (function restoreSession(){
   try{ const s = JSON.parse(localStorage.getItem(SES_KEY) || 'null');
-    if(s && s.email){ state.user = s; document.getElementById('fvuser').textContent = '已登录：' + s.name; } }catch(e){}
+    if(s && s.email){
+      // 老版本没有 uid：按 ident 补建档案
+      let p = null;
+      if(!s.uid){ try{ p = ensureProfile(s.ident || s.email, s.name || s.email, s.m || 'email'); s.uid = p.uid; s.ident = s.ident || s.email; s.primary = p.primary || s.email; s.email = s.primary; localStorage.setItem(SES_KEY, JSON.stringify(s)); }catch(e){} }
+      state.user = s; refreshUserChip();
+    } }catch(e){}
 })();
 
 function pwDlg(){
@@ -1629,6 +1725,319 @@ function pwDlg(){
   };
 }
 document.getElementById('btnpw').onclick = pwDlg;
+
+/* ==================== 个人资料 & 账号绑定 ==================== */
+function _profColor(uid){ const cs = ['#5E9BDD','#3FB6A8','#F0A148','#8A7BE8','#D06A8A','#6C9E5A','#B08B4F','#3F86D2']; let h = 0; for(let i = 0; i < String(uid).length; i++) h = (h * 31 + String(uid).charCodeAt(i)) >>> 0; return cs[h % cs.length]; }
+function _profMsg(id, t){ const el = document.getElementById(id); if(el) el.textContent = t || ''; }
+function openProfileDlg(onboarding){
+  const u = state.user;
+  if(!u){ toast('先登录'); return; }
+  const P = profAll(); const p = P[u.uid];
+  if(!p){ toast('没找到个人档案'); return; }
+  let d = document.getElementById('profdlg'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'profdlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:700';
+  const ident = (k) => (p.bindings && p.bindings[k]) ? k : '';
+  const bEmail = Object.keys(p.bindings || {}).filter(x => profProvider(x) === 'email')[0] || '';
+  const bGh = Object.keys(p.bindings || {}).filter(x => profProvider(x) === 'github')[0] || '';
+  const bOr = Object.keys(p.bindings || {}).filter(x => profProvider(x) === 'orcid')[0] || '';
+  const libs = LIBS || [];
+  const works = libs.reduce((a, L) => a + (L.works || []).length, 0);
+  const row = (label, bound, btnId, extra) => '<div style="display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)">'
+    + '<span style="width:76px;font-family:var(--mono);font-size:11px;color:var(--muted)">' + label + '</span>'
+    + '<span style="flex:1;font-size:12.5px;' + (bound ? 'color:var(--text)' : 'color:var(--muted)') + '">' + (bound ? esc(bound) : '未绑定') + '</span>'
+    + (extra || '')
+    + '<button class="fmbtn" id="' + btnId + '" style="font-size:11.5px;padding:4px 9px">' + (bound ? '解绑' : '绑定') + '</button></div>';
+  d.innerHTML = '<div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:520px;max-width:94vw;max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">'
+    + '<div style="width:52px;height:52px;border-radius:50%;background:' + _profColor(p.uid) + ';color:#fff;font-weight:700;font-size:22px;display:flex;align-items:center;justify-content:center">' + esc(String(p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</div>'
+    + '<div><div style="font-weight:700;font-size:16px">' + esc(p.name || '(未命名)') + '</div>'
+    + '<div style="font-size:11.5px;color:var(--muted);font-family:var(--mono)">' + esc(p.uid) + ' · 文库 ' + libs.length + ' 个 / 论文 ' + works + ' 篇 · 注册于 ' + new Date(p.created || Date.now()).toLocaleDateString() + '</div></div>'
+    + '<button id="profCard" class="fmbtn" style="margin-left:auto">学术名片</button>'
+    + '<button id="profClose" class="fmbtn">关闭</button></div>'
+    + (onboarding ? '<div style="background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:12px;color:var(--muted);margin:6px 0 10px">首次登录，先把个人资料填一下：昵称 + 研究方向，后面找文章会用到；邮箱 / GitHub / ORCID 可以多重绑定到同一个账号。</div>' : '')
+    + '<div style="margin:10px 0 2px;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.05em">资料</div>'
+    + '<input id="profName" placeholder="昵称 / 姓名" value="' + esc(p.name || '') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-top:6px;font-size:13px"/>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><input id="profOrg" placeholder="单位 / 学校" value="' + esc(p.org || '') + '" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px"/>'
+    + '<input id="profField" placeholder="研究方向" value="' + esc(p.field || '') + '" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px"/></div>'
+    + '<input id="profHome" placeholder="个人主页（可选）" value="' + esc(p.homepage || '') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-top:8px;font-size:13px"/>'
+    + '<textarea id="profBio" placeholder="简介（可选）" rows="2" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-top:8px;font-size:13px;resize:vertical">' + esc(p.bio || '') + '</textarea>'
+    + '<div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button id="profSave" class="fmbtn on">保存资料</button><span id="profMsg" style="font-size:12px;color:var(--muted)"></span></div>'
+    + '<div style="margin:14px 0 2px;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.05em">已绑定的登录方式</div>'
+    + row('邮箱', bEmail, 'bindEmail')
+    + row('GitHub', bGh, 'bindGh')
+    + row('ORCID', bOr, 'bindOrcid')
+    + '<div id="bindBox" style="display:none;border-top:1px solid var(--line);padding-top:10px;margin-top:4px"></div>'
+    + (onboarding ? '<div style="display:flex;justify-content:flex-end;margin-top:12px"><button id="profSkip" class="fmbtn">稍后再说</button></div>' : '')
+    + '</div>';
+  document.body.appendChild(d);
+  const saveP = () => { const P2 = profAll(); P2[p.uid] = p; profSaveAll(P2); };
+  document.getElementById('profClose').onclick = () => d.remove();
+  document.getElementById('profCard').onclick = () => openCard();
+  const sk = document.getElementById('profSkip'); if(sk) sk.onclick = () => { p.done = true; saveP(); d.remove(); };
+  document.getElementById('profSave').onclick = () => {
+    p.name = (document.getElementById('profName').value || '').trim().slice(0, 60) || p.name;
+    p.org = (document.getElementById('profOrg').value || '').trim().slice(0, 80);
+    p.field = (document.getElementById('profField').value || '').trim().slice(0, 80);
+    p.homepage = (document.getElementById('profHome').value || '').trim().slice(0, 160);
+    p.bio = (document.getElementById('profBio').value || '').trim().slice(0, 400);
+    p.done = true; saveP();
+    if(state.user){ state.user.name = p.name; try{ localStorage.setItem(SES_KEY, JSON.stringify(state.user)); }catch(e){} }
+    refreshUserChip();
+    _profMsg('profMsg', '已保存');
+  };
+  const bindBox = document.getElementById('bindBox');
+  const rerender = () => { d.remove(); openProfileDlg(false); };
+  const mkBox = (html) => { bindBox.style.display = 'block'; bindBox.innerHTML = html; };
+  const bindIdent = (ident, provider, after) => {
+    const B = bindAll(); const P2 = profAll();
+    const owner = B[ident];
+    if(owner && owner !== p.uid){ _profMsg('profMsg', '这个 ' + profLabel(ident) + ' 已经绑定了另一个账号，先在那边解绑'); return; }
+    const fromIdent = p.primary || state.user.email;
+    B[ident] = p.uid;
+    p.bindings[ident] = provider;
+    bindSaveAll(B);
+    if(ident !== fromIdent) mergeLibsInto(ident, fromIdent);
+    saveP();
+    try{ loadLibs(); }catch(e){}
+    refreshUserChip();
+    if(after) after();
+    rerender();
+  };
+  // ---- 邮箱绑定 ----
+  document.getElementById('bindEmail').onclick = async () => {
+    if(bEmail){
+      const rest = Object.keys(p.bindings).filter(k => k !== bEmail);
+      if(!rest.length){ _profMsg('profMsg', '至少要留一种登录方式'); return; }
+      delete p.bindings[bEmail]; const B = bindAll(); delete B[bEmail]; bindSaveAll(B);
+      if(p.primary === bEmail) p.primary = rest[0];
+      saveP(); toast('已解绑邮箱'); rerender(); return;
+    }
+    mkBox('<div style="font-size:12px;color:var(--muted);margin-bottom:8px">绑定邮箱：已有邮箱账号就填原密码；新邮箱就设一个密码（≥8 位）。</div>'
+      + '<input id="beEm" placeholder="邮箱" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px"/>'
+      + '<input id="bePw" type="password" placeholder="密码（≥8 位）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px"/>'
+      + '<div style="display:flex;gap:8px"><button id="beGo" class="fmbtn on">绑定</button><button id="beCancel" class="fmbtn">取消</button><span id="beMsg" style="font-size:12px;color:var(--muted)"></span></div>');
+    document.getElementById('beCancel').onclick = () => { bindBox.style.display = 'none'; };
+    document.getElementById('beGo').onclick = async () => {
+      try{
+        const em = (document.getElementById('beEm').value || '').trim().toLowerCase();
+        const pw = document.getElementById('bePw').value || '';
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ _profMsg('beMsg', '邮箱格式不对'); return; }
+        if(pw.length < 8){ _profMsg('beMsg', '密码至少 8 位'); return; }
+        const acc = accAll()[em];
+        if(acc && acc.hash){
+          const h = await pwHash(pw, acc.salt);
+          if(h.hash !== acc.hash){ _profMsg('beMsg', '这个邮箱已有账号，密码不对'); return; }
+        } else {
+          const h = await pwHash(pw);
+          accPut({ email: em, salt: h.salt, hash: h.hash, provider: 'email', created: Date.now() });
+        }
+        bindIdent(em, 'email');
+        toast('已绑定邮箱 ' + em);
+      }catch(e){ _profMsg('beMsg', '出错：' + ((e && e.message) || e)); }
+    };
+  };
+  // ---- GitHub 绑定（设备码，不需要 secret） ----
+  document.getElementById('bindGh').onclick = async () => {
+    if(bGh){
+      const rest = Object.keys(p.bindings).filter(k => k !== bGh);
+      if(!rest.length){ _profMsg('profMsg', '至少要留一种登录方式'); return; }
+      delete p.bindings[bGh]; const B = bindAll(); delete B[bGh]; bindSaveAll(B);
+      if(p.primary === bGh) p.primary = rest[0];
+      saveP(); toast('已解绑 GitHub'); rerender(); return;
+    }
+    const gid = (_oaCfg.github && _oaCfg.github.id) || '';
+    if(!gid){ _profMsg('profMsg', '没有 GitHub Client ID（检查 oauth.json）'); return; }
+    mkBox('<div id="bgMsg" style="font-size:12px;color:var(--muted)">申请设备码…</div>');
+    try{
+      const de = await window.ymOAuth.ghDeviceStart({ clientId: gid });
+      if(!de || !de.device_code){ _profMsg('bgMsg', '设备码申请失败：' + ((de && (de.error_description || de.error)) || '')); return; }
+      const bm = document.getElementById('bgMsg');
+      bm.innerHTML = '在浏览器打开 <a href="' + de.verification_uri + '" target="_blank" style="color:var(--accent)">' + de.verification_uri + '</a>，输入码 <b style="font-size:15px;letter-spacing:1px">' + de.user_code + '</b>（等确认…）';
+      try{ window.ymOAuth.open(de.verification_uri); }catch(e){}
+      const iv = Math.max(5, de.interval || 5) * 1000;
+      for(let i = 0; i < 120; i++){
+        await new Promise(r => setTimeout(r, iv));
+        const rr = await window.ymOAuth.ghDevicePoll({ clientId: gid, deviceCode: de.device_code });
+        if(rr.pending) continue;
+        if(rr.ok){ bindIdent('github:' + rr.login, 'github'); toast('已绑定 GitHub @' + rr.login); return; }
+        _profMsg('bgMsg', '失败：' + (rr.error || '')); return;
+      }
+      _profMsg('bgMsg', '等太久了，重来');
+    }catch(e){ _profMsg('bgMsg', '出错：' + ((e && e.message) || e)); }
+  };
+  // ---- ORCID 绑定 ----
+  document.getElementById('bindOrcid').onclick = async () => {
+    if(bOr){
+      const rest = Object.keys(p.bindings).filter(k => k !== bOr);
+      if(!rest.length){ _profMsg('profMsg', '至少要留一种登录方式'); return; }
+      delete p.bindings[bOr]; const B = bindAll(); delete B[bOr]; bindSaveAll(B);
+      if(p.primary === bOr) p.primary = rest[0];
+      saveP(); toast('已解绑 ORCID'); rerender(); return;
+    }
+    const o = _oaCfg.orcid || {};
+    if(!o.id || !o.secret){ _profMsg('profMsg', 'ORCID 需要 Client ID + Secret（写在本机 oauth.json 或登录页里填过才有）'); return; }
+    mkBox('<div id="boMsg" style="font-size:12px;color:var(--muted)">已在浏览器打开 ORCID 授权页…</div>');
+    try{
+      const r = await window.ymOAuth.orcid({ clientId: o.id, clientSecret: o.secret });
+      if(!r.ok){ _profMsg('boMsg', 'ORCID 授权失败：' + (r.error || '')); return; }
+      bindIdent('orcid:' + r.orcid, 'orcid');
+      toast('已绑定 ORCID ' + r.orcid);
+    }catch(e){ _profMsg('boMsg', '出错：' + ((e && e.message) || e)); }
+  };
+}
+
+/* ==================== 首次登录：引导登记（向导，3 步） ==================== */
+function openOnboard(){
+  const u = state.user; if(!u) return;
+  const p = profAll()[u.uid]; if(!p) return;
+  if(p.done) return;
+  let d = document.getElementById('onbdlg'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'onbdlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:700';
+  const fields = ((window.YM_FIELDS && window.YM_FIELDS.list) || []).map(f => f.zh || f.name);
+  const sel = new Set(p.fields || []);
+  let step = 1;
+  const saveP = () => { const P2 = profAll(); P2[p.uid] = p; profSaveAll(P2); };
+  const bar = (n) => '<div style="display:flex;gap:6px;align-items:center;margin:2px 0 14px">'
+    + [1,2,3].map(i => '<span style="display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:' + (i === n ? 'var(--text)' : 'var(--muted)') + '"><b style="width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;' + (i === n ? 'background:var(--accent);color:var(--afg)' : 'border:1px solid var(--line)') + '">' + i + '</b>' + ['基本资料','研究方向','登录方式'][i-1] + '</span>' + (i < 3 ? '<span style="color:var(--faint)">›</span>' : '')).join('')
+    + '</div>';
+  function draw(){
+    const bindings = Object.keys(p.bindings || {});
+    let body = '';
+    if(step === 1){
+      body = '<input id="obName" placeholder="姓名 / 昵称（必填）" value="' + esc(p.name || '') + '" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+        + '<input id="obOrg" placeholder="单位 / 学校（如：清华大学）" value="' + esc(p.org || '') + '" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px"/>'
+        + '<input id="obHome" placeholder="个人主页（可选，https://…）" value="' + esc(p.homepage || '') + '" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px"/>';
+    }else if(step === 2){
+      body = '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">选几个研究方向（点一下选中/取消），用来给你推荐领域和展示在名片上。</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;padding:2px">'
+        + fields.map(f => '<button class="fmbtn" data-f="' + esc(f) + '" style="font-size:11.5px;padding:4px 9px;' + (sel.has(f) ? 'background:var(--accent);color:var(--afg);border-color:var(--accent)' : '') + '">' + esc(f) + '</button>').join('')
+        + '</div>'
+        + '<textarea id="obBio" rows="2" placeholder="一句话简介（可选）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-top:10px;font-size:13px;resize:vertical">' + esc(p.bio || '') + '</textarea>';
+    }else{
+      body = '<div style="font-size:12px;color:var(--muted);line-height:1.8;margin-bottom:8px">当前登录方式：<b style="color:var(--text)">' + esc(profLabel(bindings[0] || u.ident || u.email)) + '</b><br>可以再绑定邮箱 / GitHub / ORCID 到同一账号（像 ORCID 那样一份身份多个入口），也可以稍后在「资料」里绑定。</div>'
+        + '<div style="background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:12px;color:var(--muted)">已绑定：' + (bindings.length ? bindings.map(x => esc(profLabel(x))).join('、') : '（暂无）') + '</div>';
+    }
+    const foot = '<div style="display:flex;align-items:center;gap:8px;margin-top:14px">'
+      + (step > 1 ? '<button id="obPrev" class="fmbtn">上一步</button>' : '')
+      + '<span id="obMsg" style="font-size:12px;color:var(--muted)"></span>'
+      + '<span style="margin-left:auto"></span>'
+      + (step === 3 ? '<button id="obBind" class="fmbtn">去绑定更多</button><button id="obDone" class="fmbtn on">完成</button>' : '<button id="obNext" class="fmbtn on">下一步</button>')
+      + '</div>';
+    d.innerHTML = '<div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:480px;max-width:94vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+      + '<div style="font-weight:700;font-size:16px;margin-bottom:4px">完善个人资料</div>'
+      + '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">首次登录先在引脉登记一下身份信息（像 ORCID 的学术档案）。填写后可以在「资料」里改。</div>'
+      + bar(step) + body + foot + '</div>';
+    document.body.appendChild(d);
+    const collect = () => {
+      if(step === 1){
+        p.name = (document.getElementById('obName').value || '').trim().slice(0, 60);
+        p.org = (document.getElementById('obOrg').value || '').trim().slice(0, 80);
+        p.homepage = (document.getElementById('obHome').value || '').trim().slice(0, 160);
+      }else if(step === 2){
+        p.fields = Array.from(sel).slice(0, 12);
+        p.bio = (document.getElementById('obBio').value || '').trim().slice(0, 400);
+      }
+    };
+    const nx = document.getElementById('obNext');
+    if(nx) nx.onclick = () => {
+      collect();
+      if(step === 1 && !p.name){ const m = document.getElementById('obMsg'); if(m) m.textContent = '先填个名字吧'; return; }
+      saveP(); step++; draw();
+    };
+    const pv = document.getElementById('obPrev');
+    if(pv) pv.onclick = () => { collect(); saveP(); step--; draw(); };
+    const dn = document.getElementById('obDone');
+    if(dn) dn.onclick = () => {
+      collect(); p.done = true; saveP();
+      if(state.user){ state.user.name = p.name || state.user.name; try{ localStorage.setItem(SES_KEY, JSON.stringify(state.user)); }catch(e){} }
+      refreshUserChip(); d.remove();
+      toast('资料已登记，可以开始在领域地图里逛了');
+    };
+    const bd = document.getElementById('obBind');
+    if(bd) bd.onclick = () => { collect(); p.done = true; saveP(); d.remove(); openProfileDlg(false); };
+    d.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+      const f = b.getAttribute('data-f');
+      if(sel.has(f)) sel.delete(f); else sel.add(f);
+      b.style.background = sel.has(f) ? 'var(--accent)' : '';
+      b.style.color = sel.has(f) ? 'var(--afg)' : '';
+      b.style.borderColor = sel.has(f) ? 'var(--accent)' : '';
+    });
+  }
+  draw();
+}
+
+/* ==================== 学术名片（类似 ORCID 公开页，轻社交） ==================== */
+function _cardData(){
+  const u = state.user; if(!u) return null;
+  const p = profOf(u.uid); if(!p) return null;
+  return p;
+}
+function cardHtml(p){
+  const bs = Object.keys(p.bindings || {});
+  const orcidI = bs.find(x => x.indexOf('orcid:') === 0);
+  const ghI = bs.find(x => x.indexOf('github:') === 0);
+  const emailI = bs.find(x => profProvider(x) === 'email');
+  const works = (LIBS || []).flatMap(L => (L.works || []).map(w => Object.assign({ _lib: L.name }, w)));
+  const seen = new Set(); const uniq = works.filter(w => (seen.has(w.i) ? false : (seen.add(w.i), true)));
+  uniq.sort((a, b) => (b.c || 0) - (a.c || 0));
+  const top = uniq.slice(0, 8);
+  const fl = (p.fields || []).map(f => '<span style="display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 9px;margin:2px 4px 0 0;color:var(--muted);background:var(--soft)">' + esc(f) + '</span>').join('');
+  const link = (href, text) => '<a href="' + esc(href) + '" style="color:var(--accent)">' + esc(text) + '</a>';
+  return '<div style="font-family:var(--sans);color:var(--text);font-size:13px;line-height:1.7">'
+    + '<div style="display:flex;gap:14px;align-items:center;margin-bottom:8px">'
+    + '<div style="width:56px;height:56px;border-radius:50%;background:' + _profColor(p.uid) + ';color:#fff;font-weight:700;font-size:24px;display:flex;align-items:center;justify-content:center;flex:none">' + esc(String(p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</div>'
+    + '<div><div style="font-size:19px;font-weight:700;letter-spacing:-.01em">' + esc(p.name || '(未命名)') + '</div>'
+    + (p.org ? '<div style="color:var(--muted);font-size:12.5px">' + esc(p.org) + '</div>' : '')
+    + '<div style="font-size:11px;color:var(--faint);font-family:var(--mono)">ID ' + esc(p.uid) + ' · 引脉学术名片</div></div></div>'
+    + (p.bio ? '<p style="margin:6px 0">' + esc(p.bio) + '</p>' : '')
+    + (fl ? '<div style="margin:6px 0 2px">' + fl + '</div>' : '')
+    + '<div style="border-top:1px solid var(--line);margin:10px 0 8px"></div>'
+    + '<div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);margin-bottom:4px">标识</div>'
+    + '<div style="font-size:12.5px;line-height:1.9">'
+    + (orcidI ? '<div>ORCID iD：' + link('https://orcid.org/' + esc(orcidI.slice(6)), orcidI.slice(6)) + '</div>' : '')
+    + (ghI ? '<div>GitHub：' + link('https://github.com/' + esc(ghI.slice(7)), '@' + ghI.slice(7)) + '</div>' : '')
+    + (emailI ? '<div>邮箱：' + esc(emailI) + '</div>' : '')
+    + (p.homepage ? '<div>主页：' + link(p.homepage, p.homepage) + '</div>' : '')
+    + '</div>'
+    + '<div style="border-top:1px solid var(--line);margin:10px 0 8px"></div>'
+    + '<div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);margin-bottom:4px">文库论文 ' + uniq.length + ' 篇 · 被引最高的 ' + top.length + ' 篇</div>'
+    + (top.length ? '<div style="font-size:12.5px">' + top.map(w => '<div style="display:flex;gap:8px;padding:2px 0"><span style="color:var(--faint);font-family:var(--mono);font-size:11px;flex:none">' + (w.y || '----') + '</span><span style="flex:1">' + esc(w.t || '') + '</span><span style="color:var(--muted);font-family:var(--mono);font-size:11px;flex:none">引用 ' + (w.c || 0) + '</span></div>').join('') + '</div>' : '<div style="color:var(--muted);font-size:12.5px">还没有加入文库的论文。</div>')
+    + '</div>';
+}
+function openCard(){
+  const p = _cardData(); if(!p){ toast('先登录'); return; }
+  let d = document.getElementById('carddlg'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'carddlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:700';
+  d.innerHTML = '<div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:560px;max-width:94vw;max-height:86vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.22)">'
+    + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:14px">学术名片</b>'
+    + '<span style="font-size:11.5px;color:var(--muted);font-family:var(--mono)">类似 ORCID 公开页 · 仅本机展示</span>'
+    + '<span style="margin-left:auto"></span>'
+    + '<button id="cardCopy" class="fmbtn">复制文本</button><button id="cardSave" class="fmbtn">保存 HTML</button><button id="cardClose" class="fmbtn on">关闭</button></div>'
+    + '<div id="cardBody" style="border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--bg)">' + cardHtml(p) + '</div>'
+    + '</div>';
+  document.body.appendChild(d);
+  document.getElementById('cardClose').onclick = () => d.remove();
+  document.getElementById('cardCopy').onclick = async () => {
+    const txt = [p.name, p.org, (p.fields || []).join(' / '), p.homepage, p.bio].filter(Boolean).join('\n');
+    try{ await navigator.clipboard.writeText(txt); toast('已复制名片文本'); }catch(e){ toast('复制失败'); }
+  };
+  document.getElementById('cardSave').onclick = async () => {
+    try{
+      const html = '<!doctype html><meta charset="utf-8"><title>' + esc(p.name || '学术名片') + ' · 引脉名片</title><body style="max-width:720px;margin:36px auto;font-family:system-ui,sans-serif">' + cardHtml(p) + '</body>';
+      const r = window.ymFile && window.ymFile.save ? await window.ymFile.save({ name: (p.name || '学术名片') + '.html', filters: [{ name: 'HTML', extensions: ['html'] }], text: html }) : { ok: false };
+      toast(r && r.ok ? ('已保存：' + r.path) : '没保存成功');
+    }catch(e){ toast('保存失败：' + ((e && e.message) || e)); }
+  };
+}
+
+document.getElementById('btnprofile').onclick = () => openProfileDlg(false);
+document.getElementById('btncard').onclick = () => openCard();
+document.getElementById('btncard2').onclick = () => openCard();
+document.getElementById('btnprofile2').onclick = () => openProfileDlg(false);
+document.getElementById('fvuser').onclick = () => openProfileDlg(false);
 
 let _loginMode = '', _loginReg = false;
 (async () => {
@@ -2569,7 +2978,7 @@ renderSide(); rebuildGraph(); renderDetail();
 const LIB_KEY_OLD = 'ym_libs_v1', LIB_KEY_PRE = 'ym_libs_v2:';
 let LIBS = [];
 let libSel = null;
-function libKey(){ const em = (state.user && state.user.email) || 'anon'; return LIB_KEY_PRE + em; }
+function libKey(){ const em = (state.user && (state.user.primary || state.user.email)) || 'anon'; return LIB_KEY_PRE + em; }
 function loadLibs(){
   let arr = null;
   try{
