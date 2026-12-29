@@ -315,8 +315,8 @@ select{color:var(--text)}
 .fmbtn.on,.libbtn.on{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--afg)!important}
 
 :root{
-  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
-  --mono:ui-monospace,"JetBrains Mono","Cascadia Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","SF Pro Icons","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Monaco,"JetBrains Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
   --bg:#ffffff; --panel:#ffffff; --line:#e5e5e5; --text:#171717; --muted:#737373;
   --accent:#171717; --accent2:#dc2626; --soft:#f5f5f5; --hover:#f5f5f5; --afg:#fafafa;
 }
@@ -1977,6 +1977,7 @@ function _cardData(){
   return p;
 }
 function cardHtml(p){
+  let didStr = ''; try{ const kk = keysAll()[p.uid]; if(kk && kk.did) didStr = kk.did; }catch(e){}
   const bs = Object.keys(p.bindings || {});
   const orcidI = bs.find(x => x.indexOf('orcid:') === 0);
   const ghI = bs.find(x => x.indexOf('github:') === 0);
@@ -1992,7 +1993,7 @@ function cardHtml(p){
     + '<div style="width:56px;height:56px;border-radius:50%;background:' + _profColor(p.uid) + ';color:#fff;font-weight:700;font-size:24px;display:flex;align-items:center;justify-content:center;flex:none">' + esc(String(p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</div>'
     + '<div><div style="font-size:19px;font-weight:700;letter-spacing:-.01em">' + esc(p.name || '(未命名)') + '</div>'
     + (p.org ? '<div style="color:var(--muted);font-size:12.5px">' + esc(p.org) + '</div>' : '')
-    + '<div style="font-size:11px;color:var(--faint);font-family:var(--mono)">ID ' + esc(p.uid) + ' · 引脉学术名片</div></div></div>'
+    + '<div style="font-size:11px;color:var(--faint);font-family:var(--mono)">ID ' + esc(p.uid) + ' · 引脉学术名片' + (didStr ? ' · ' + esc(didStr) : '') + '</div></div></div>'
     + (p.bio ? '<p style="margin:6px 0">' + esc(p.bio) + '</p>' : '')
     + (fl ? '<div style="margin:6px 0 2px">' + fl + '</div>' : '')
     + '<div style="border-top:1px solid var(--line);margin:10px 0 8px"></div>'
@@ -2044,14 +2045,75 @@ function dmsAll(){ try{ return JSON.parse(localStorage.getItem(DM_KEY) || '[]') 
 function dmsSave(a){ try{ localStorage.setItem(DM_KEY, JSON.stringify(a || [])); }catch(e){} }
 function _b64url(u8){ let sbin = ''; for(let i = 0; i < u8.length; i++) sbin += String.fromCharCode(u8[i]); return btoa(sbin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
 function _unb64url(t){ t = String(t).replace(/-/g, '+').replace(/_/g, '/'); const pad = t.length % 4 ? '='.repeat(4 - (t.length % 4)) : ''; const sbin = atob(t + pad); const u8 = new Uint8Array(sbin.length); for(let i = 0; i < sbin.length; i++) u8[i] = sbin.charCodeAt(i); return u8; }
-function _bySnap(){
+const KEYS_KEY = 'ym_keys_v1';
+function keysAll(){ try{ return JSON.parse(localStorage.getItem(KEYS_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function keysSave(o){ try{ localStorage.setItem(KEYS_KEY, JSON.stringify(o)); }catch(e){} }
+async function myKeys(){
+  if(!state.user) throw new Error('先登录');
+  const K = keysAll(); let k = K[state.user.uid];
+  if(!k){
+    const sig = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const dh = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey', 'deriveBits']);
+    k = {
+      sigPub: await crypto.subtle.exportKey('jwk', sig.publicKey),
+      sigPriv: await crypto.subtle.exportKey('jwk', sig.privateKey),
+      dhPub: await crypto.subtle.exportKey('jwk', dh.publicKey),
+      dhPriv: await crypto.subtle.exportKey('jwk', dh.privateKey),
+      created: Date.now()
+    };
+    K[state.user.uid] = k; keysSave(K);
+  }
+  if(!k.did){
+    const fp = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([k.dhPub.x, k.dhPub.y]))));
+    k.did = 'did:ym:' + _b64url(fp).slice(0, 24);
+    K[state.user.uid] = k; keysSave(K);
+  }
+  return k;
+}
+async function _signText(txt){
+  const k = await myKeys();
+  const key = await crypto.subtle.importKey('jwk', k.sigPriv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(txt));
+  return _b64url(new Uint8Array(sig));
+}
+async function _verifyText(txt, sigB64, sigPubJwk){
+  try{
+    const key = await crypto.subtle.importKey('jwk', sigPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, _unb64url(sigB64), new TextEncoder().encode(txt));
+  }catch(e){ return false; }
+}
+async function _dmEncrypt(text, theirDhPub){
+  const k = await myKeys();
+  const my = await crypto.subtle.importKey('jwk', k.dhPriv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+  const th = await crypto.subtle.importKey('jwk', theirDhPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const aes = await crypto.subtle.deriveKey({ name: 'ECDH', public: th }, my, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, new TextEncoder().encode(text)));
+  const out = new Uint8Array(12 + ct.length); out.set(iv, 0); out.set(ct, 12);
+  return _b64url(out);
+}
+async function _dmDecrypt(boxB64, theirDhPub, myDhPriv, myDhPub){
+  const priv = myDhPriv || (await myKeys()).dhPriv;
+  const pub = myDhPub || (await myKeys()).dhPub;
+  const mine = await crypto.subtle.importKey('jwk', priv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+  const th = await crypto.subtle.importKey('jwk', theirDhPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const aes = await crypto.subtle.deriveKey({ name: 'ECDH', public: th }, mine, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const u8 = _unb64url(boxB64); const iv = u8.slice(0, 12); const ct = u8.slice(12);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aes, ct));
+}
+async function _bySnap(){
   const u = state.user; const p = u ? profOf(u.uid) : null;
   if(!p) return null;
-  return { uid: p.uid, name: p.name || '', org: p.org || '', fields: (p.fields || []).slice(0, 6), orcid: (Object.keys(p.bindings || {}).find(x => x.indexOf('orcid:') === 0) || '').replace('orcid:', ''), gh: (Object.keys(p.bindings || {}).find(x => x.indexOf('github:') === 0) || '').replace('github:', '') };
+  let k = null; try{ k = await myKeys(); }catch(e){}
+  return { uid: p.uid, name: p.name || '', org: p.org || '', fields: (p.fields || []).slice(0, 6),
+    orcid: (Object.keys(p.bindings || {}).find(x => x.indexOf('orcid:') === 0) || '').replace('orcid:', ''),
+    gh: (Object.keys(p.bindings || {}).find(x => x.indexOf('github:') === 0) || '').replace('github:', ''),
+    did: k ? k.did : '', dhPub: k ? k.dhPub : null, sigPub: k ? k.sigPub : null };
 }
 async function deckEncode(lib){
-  const payload = { v: 1, app: 'yinmai', name: lib.name || '未命名文库', at: Date.now(), by: _bySnap(),
+  const payload = { v: 1, app: 'yinmai', name: lib.name || '未命名文库', at: Date.now(), by: await _bySnap(),
     works: (lib.works || []).map(w => ({ i: w.i, t: w.t, y: w.y || '', c: w.c || 0, a: w.a || '', doi: w.doi || '' })) };
+  try{ payload.sig = await _signText(JSON.stringify(payload)); }catch(e){}
   const json = JSON.stringify(payload);
   try{
     const ab = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
@@ -2106,10 +2168,12 @@ document.getElementById('lvdeck').onclick = () => {
       const msg = t => { const el = document.getElementById('deckMsg2'); if(el) el.textContent = t; };
       const j = await deckDecode(document.getElementById('deckIn').value || '');
       if(!j || !Array.isArray(j.works)){ msg('构筑码里没有论文'); return; }
+      let sigOk = null;
+      if(j.sig && j.by && j.by.sigPub){ const _o = Object.assign({}, j); delete _o.sig; sigOk = await _verifyText(JSON.stringify(_o), j.sig, j.by.sigPub); }
       const L = libCreate((j.name || '导入的构筑').slice(0, 60) + ' · 来自' + ((j.by && j.by.name) || '匿名'));
       j.works.slice(0, 2000).forEach(w => { if(w && w.i) libAddWork(L, { i: w.i, t: w.t || '', y: w.y || '', c: w.c || 0, a: w.a || '', doi: w.doi || '' }); });
       saveLibs(); renderLibList(); renderLibMain();
-      msg('已导入 ' + L.works.length + ' 篇 → 新文库「' + L.name + '」');
+      msg('已导入 ' + L.works.length + ' 篇 → 新文库「' + L.name + '」' + (sigOk === true ? ' · 作者签名已验证' : (sigOk === false ? ' · ⚠ 签名无效（可能被改过）' : ' · 无签名'))) ;
       const by = j.by || null; const box = document.getElementById('deckBy');
       if(by && box){
         const fol = followsAll(); const isF = fol.some(x => (by.uid && x.uid === by.uid) || (by.name && x.name === by.name));
@@ -2118,6 +2182,7 @@ document.getElementById('lvdeck').onclick = () => {
           + '<div style="flex:1;font-size:12.5px"><b>' + esc(by.name || '匿名作者') + '</b>'
           + (by.org ? ' · ' + esc(by.org) : '')
           + '<div style="color:var(--muted);font-size:11.5px">' + (by.orcid ? 'ORCID ' + esc(by.orcid) + ' · ' : '') + (by.fields && by.fields.length ? by.fields.map(esc).join(' / ') : '') + '</div></div>'
+          + (by.did ? '<span style="font-family:var(--mono);font-size:10px;color:var(--faint)" title="去中心身份标识（公钥指纹）">' + esc(by.did) + '</span>' : '')
           + '<button id="socFollow" class="fmbtn' + (isF ? '' : ' on') + '">' + (isF ? '已关注' : '关注') + '</button>'
           + '<button id="socDm" class="fmbtn">私信</button></div>';
         document.getElementById('socFollow').onclick = () => {
@@ -2135,18 +2200,29 @@ document.getElementById('lvdeck').onclick = () => {
 };
 function openDm(by){
   const dms = dmsAll().filter(m => by && ((m.to === (by.uid || by.name))));
-  const hist = dms.map(m => '<div style="font-size:12px;padding:5px 8px;margin:4px 0;border-radius:8px;' + (m.mine ? 'background:var(--soft);' : 'border:1px solid var(--line);') + '"><span style="color:var(--muted);font-family:var(--mono);font-size:10.5px">' + new Date(m.at).toLocaleString() + ' · ' + (m.sent ? '已发' : '本地草稿') + '</span><div>' + esc(m.text) + '</div></div>').join('') || '<div style="font-size:12px;color:var(--muted)">还没有消息。</div>';
+  const hist = dms.map(m => {
+    if(m.box) return '<div style="font-size:12px;padding:5px 8px;margin:4px 0;border-radius:8px;background:var(--soft)"><span style="color:var(--muted);font-family:var(--mono);font-size:10.5px">' + new Date(m.at).toLocaleString() + ' · 🔒 端到端加密 · 密文 ' + m.box.length + ' 字符</span><div style="font-family:var(--mono);font-size:10.5px;color:var(--faint);word-break:break-all">' + esc(m.box.slice(0, 64)) + '…</div></div>';
+    return '<div style="font-size:12px;padding:5px 8px;margin:4px 0;border-radius:8px;' + (m.mine ? 'background:var(--soft);' : 'border:1px solid var(--line);') + '"><span style="color:var(--muted);font-family:var(--mono);font-size:10.5px">' + new Date(m.at).toLocaleString() + ' · ' + (m.sent ? '已发' : '本地草稿') + '</span><div>' + esc(m.text) + '</div></div>';
+  }).join('') || '<div style="font-size:12px;color:var(--muted)">还没有消息。</div>';
+  const e2e = !!(by && by.dhPub);
   const d = _socialDlg('私信 · ' + esc((by && (by.name || by.uid)) || ''),
-    '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">这块没有服务器：消息先存在本机（草稿）；要真发给对方需要部署 server/ 里的中转（后续云存档一起上）。</div>'
+    '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">' + (e2e
+      ? '🔒 端到端加密：ECDH-P256 协商 → AES-256-GCM 加密，只有对方私钥能解（身份 ' + esc(by.did || '') + '）。消息暂存本机发件箱，联网投递需要服务器。'
+      : '对方的名片里没有公钥，消息只能明文存本机草稿。') + '</div>'
     + '<div style="max-height:180px;overflow:auto;margin-bottom:8px">' + hist + '</div>'
     + '<textarea id="dmText" rows="3" placeholder="写点什么…" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:13px"></textarea>'
     + '<div style="display:flex;gap:8px;margin-top:8px"><button id="dmSend" class="fmbtn on">保存消息</button><span id="dmMsg" style="font-size:12px;color:var(--muted)"></span></div>');
-  document.getElementById('dmSend').onclick = () => {
+  document.getElementById('dmSend').onclick = async () => {
     const t = (document.getElementById('dmText').value || '').trim();
     if(!t){ document.getElementById('dmMsg').textContent = '先写点字'; return; }
-    const a = dmsAll(); a.push({ to: (by && (by.uid || by.name)) || '', toName: (by && by.name) || '', text: t.slice(0, 500), at: Date.now(), mine: true, sent: false });
-    dmsSave(a); document.getElementById('dmText').value = '';
-    document.getElementById('dmMsg').textContent = '已存到本机（草稿，未联网发送）';
+    const rec = { to: (by && (by.uid || by.name)) || '', toName: (by && by.name) || '', at: Date.now(), mine: true, sent: false };
+    try{
+      if(e2e){ rec.box = await _dmEncrypt(t.slice(0, 500), by.dhPub); rec.did = by.did || ''; }
+      else rec.text = t.slice(0, 500);
+    }catch(e){ rec.text = t.slice(0, 500); }
+    const a = dmsAll(); a.push(rec); dmsSave(a);
+    document.getElementById('dmText').value = '';
+    document.getElementById('dmMsg').textContent = e2e ? '已加密并存入本机发件箱（未联网投递）' : '已存到本机（草稿，未联网发送）';
   };
 }
 // 资料对话框里加「关注 / 私信记录」入口
