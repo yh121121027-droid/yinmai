@@ -36,7 +36,7 @@
 - 检查更新：顶栏「更新」+ 启动 6 秒后静默检查 GitHub Releases latest（API 挂了走网页 redirect 兜底），有新版本弹窗去下载页
 - 性能：进领域先用本地缓存立刻画出来再后台联网刷新（`oaCachedFor` 秒显）
 - 官网落地页：`site/index.html`（免费下载 / 功能介绍 / 三步开始）
-- 代码签名：未买证书；买了之后设 `CSC_LINK`（.pfx 路径）+ `CSC_KEY_PASSWORD`，双击 `demo/打包带签名.bat`（或 `npx electron-builder --win nsis`）会自动签名；EV 证书可立即消掉 SmartScreen 提示
+- 代码签名：未买证书（安装时 Windows 显示「未知发布者」，不影响使用）。拿到证书后的操作见 `docs/SIGNING.md`：设 `CSC_LINK`（.pfx 路径）+ `CSC_KEY_PASSWORD`，双击 `demo/打包带签名.bat`（或 `npx electron-builder --win nsis`）会自动签名；Azure Trusted Signing 约 US$9.99/月，EV 证书可立即消除 SmartScreen 提示
 - 自动更新：顶栏「更新」或启动 6 秒后后台查 GitHub Releases；有新版本 → 确认后主进程下载安装包到 `下载\引脉更新\` 并 `shell.openPath` 直接启动安装程序（取消则打开下载页）
 - 联网下载自动存本地：领域拉取、搜索命中、补取的摘要都写进 `userData/oa_cache.json`（上限 4000 篇，最旧淘汰）；下次进同一领域先合并本地缓存（之前下过的也留着），断网/额度用完时用缓存兜底；「Key」对话框里显示已缓存篇数，可一键清缓存
 - 免费全文下载：详情页有开放获取 PDF 时出现「全文 PDF（开放获取）」和「⬇ 免费下载到本地」按钮，存到 `下载\引脉文献\年份 - 作者 - 标题.pdf`，下完可直接「打开文件夹」；返回网页/非 PDF 会被识破并提示
@@ -153,7 +153,7 @@
 - 本仓库不再包含任何 OAuth Client Secret：`demo/oauth.json` 只保留公开的 GitHub / ORCID **Client ID**。
   - GitHub 登录默认走设备码流程（只看 Client ID，不需要 secret）。
   - ORCID 需要 Client Secret：把带 secret 的 `oauth.json` 放在 `%APPDATA%\引脉\oauth.json`（或 `demo/oauth.local.json`，已在 .gitignore 中），重启生效；也可在登录框里直接填。
-- ⚠️ 历史版本曾误提交真实 secret：请到 GitHub (Settings → Developer settings → OAuth Apps → Reset client secret) 与 ORCID 开发者后台**轮换**；再用 `git filter-repo --path demo/oauth.json --invert-paths` 清理历史（或接受旧值已失效即可）。
+- ⚠️ 历史版本曾误提交真实 secret：已用 `git filter-repo --replace-text` 把旧提交里的 secret 全部替换为 `***REMOVED***`（全历史扫描 0 命中）。但旧值曾公开可见，**仍需在 GitHub（Settings → Developer settings → OAuth Apps → Reset client secret）与 ORCID 开发者后台轮换**；GitHub 缓存过的旧提交 SHA 可能仍可访问，轮换后旧值作废即无风险。
 - 文库落盘加密优先用系统 DPAPI / 钥匙串（Electron safeStorage，前缀 `S2`），不可用时回退原生 RC4 流。
 - CI 会检查 `demo/oauth.json` 里没有 secret。
 

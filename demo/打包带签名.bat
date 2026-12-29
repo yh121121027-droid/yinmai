@@ -9,5 +9,12 @@ if "%CSC_LINK%"=="" (
   pause
   exit /b 1
 )
+echo 使用证书: %CSC_LINK%
 call npx electron-builder --win nsis
+if errorlevel 1 (
+  echo 打包或签名失败，检查 CSC_LINK / CSC_KEY_PASSWORD 是否正确。
+  pause
+  exit /b 1
+)
+echo 打包完成。验证签名: signtool verify /pa /v dist\yinmai-0.1.0-setup.exe
 pause
