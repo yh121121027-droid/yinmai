@@ -24,7 +24,7 @@
 
 ## 联网模式（默认，可选本地兜底）
 
-两档数据源，顶栏右侧按钮切换（「联网」/「本地」），旁边「Key」配 OpenAlex API Key：
+两档数据源：顶栏「联网 / 本地」按钮切换（默认联网），OpenAlex API Key 在「我的 → 设置 → OpenAlex API Key」里配（不填也能用共享额度）：
 
 - 联网：领域球图数字走 `group_by=primary_topic.field.id`（全库 4.6 千万/领域）；进领域/专题走 `filter=primary_topic.field.id:<id>[,primary_topic.subfield.id:<id>]&sort=cited_by_count:desc&per-page=200`；搜索走 `search=`；摘要点开才取（单篇实体查询免费）；参考文献/相似用 API 自带的 referenced_works / related_works
 - Key：填邮箱一键领（POST https://api.openalex.org/api-keys，去邮箱点确认链接后生效），或粘贴已有 key；免费额度 $1/天
@@ -63,7 +63,7 @@
     cd server
     D:\MINICONDA\python.exe server.py 8791      # 或双击 启动服务端.bat
 
-服务端起来后，Demo 顶栏右上角会显示「● 查询服务在线」；没起就显示「○ 离线（内置包）」。
+状态徽章按当前数据源显示：联网模式「● 联网（OpenAlex）」；本地模式且本机查询服务（127.0.0.1:8791）在跑「● 本地查询服务」；否则「○ 本地（内置包）」。
 
 ## 数据
 
