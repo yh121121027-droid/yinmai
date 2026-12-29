@@ -308,7 +308,9 @@ ipcMain.handle('ai:chat', async (_e, payload) => {
     if (!/^https?:\/\//i.test(base)) return { ok: false, error: 'Base URL 要以 http(s):// 开头' };
     // 免 key providers / 完整端点也能用：已经是 /chat/completions 或 /openai 结尾就不再拼
     if (!/\/chat\/completions$/.test(base) && !/\/openai$/.test(base)) base += '/chat/completions';
-    const _hdrs = { 'Content-Type': 'application/json', 'Referer': 'https://yinmai.app', 'Origin': 'https://yinmai.app' };
+    const _hdrs = { 'Content-Type': 'application/json' };
+    // 只给 Pollinations 带 Referer/Origin（绕过它的匿名 402 限速）；别的中转站带 Origin 会被 CORS/风控挡成 net::ERR_FAILED
+    if (/pollinations\.ai/i.test(base)) { _hdrs['Referer'] = 'https://yinmai.app'; _hdrs['Origin'] = 'https://yinmai.app'; }
     if (p.key) _hdrs['Authorization'] = 'Bearer ' + String(p.key);
     const r = await _fetchT(base, {
       method: 'POST',
