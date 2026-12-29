@@ -3237,8 +3237,17 @@ function openMyMenu(){
 function curUiZoom(){
   try{ const v = parseFloat(localStorage.getItem('ym_uiz') || '1'); return (v >= 0.8 && v <= 1.4) ? v : 1; }catch(e){ return 1; }
 }
+let _uizNativeOk = false;
 function applyUiZoom(){
-  try{ const z = curUiZoom(); document.documentElement.style.zoom = (z === 1 ? '' : String(z)); }catch(e){}
+  const z = curUiZoom();
+  // 优先用 Electron 原生页面缩放（webFrame.setZoomFactor）：坐标体系一致，拖球/点球不会偏
+  try{
+    if(window.ymZoom && window.ymZoom.set){ _uizNativeOk = window.ymZoom.set(z); }
+  }catch(e){ _uizNativeOk = false; }
+  try{
+    if(_uizNativeOk){ document.documentElement.style.zoom = ''; }
+    else { document.documentElement.style.zoom = (z === 1 ? '' : String(z)); }
+  }catch(e){}
 }
 function setUiZoom(v){
   try{ localStorage.setItem('ym_uiz', String(v)); }catch(e){}
