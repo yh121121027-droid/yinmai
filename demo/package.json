@@ -22,6 +22,7 @@
       "preload.js",
       "oauth.js",
       "index.html",
+      "reader.js",
       "data.js",
       "data/**/*",
       "intro.mp4",

@@ -422,7 +422,7 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
       <div class="sidehead"><h2>作者 TOP 20</h2><span class="n" id="nau"></span></div>
       <div class="sidelist" id="aulist" style="flex:0.8"></div>
       <div id="pdfpane">
-        <div id="pdfhead"><div id="pdfttl" style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">PDF 预览</div><span id="pdfstat" style="font-size:11px;color:var(--muted);flex:none"></span><button id="pdfpaneClose" class="fmbtn" style="flex:none">收起</button></div>
+        <div id="pdfhead"><div id="pdfttl" style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">PDF 预览</div><span id="pdfstat" style="font-size:11px;color:var(--muted);flex:none"></span><button id="pdfZoomOut" class="fmbtn" style="flex:none;padding:1px 6px" title="缩小">−</button><span id="pdfZoomPct" style="font-size:11px;flex:none;min-width:32px;text-align:center">100%</span><button id="pdfZoomIn" class="fmbtn" style="flex:none;padding:1px 6px" title="放大">+</button><button id="pdfZoomFit" class="fmbtn" style="flex:none;padding:1px 6px" title="适应宽度">适应</button><button id="pdfpaneClose" class="fmbtn" style="flex:none">收起</button></div>
         <div id="pdfscroll"></div>
       </div>
     </aside>
@@ -554,6 +554,7 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
 <script src="data/subfield_terms.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="lib/pdf.min.js"></script>
+<script src="reader.js"></script>
 <script>
 "use strict";
 const WORKS = KB.works, META = KB.meta;
@@ -1001,7 +1002,7 @@ function workHTML(w){
     <div class="au">${au}</div>
     ${w.doi?`<div class="meta">DOI: <a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">${esc(w.doi)}</a></div>`:''}
   </div>
-  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>翻译（全文）</h3><button class="libbtn" data-transfull="1" style="font-weight:600;font-size:12.5px">🌐 全文翻译成中文 PDF（免费）</button><div class="notice" id="transmsg">${w.zhpdf ? '译文已存：' + esc(w.zhpdf) : '把整篇 PDF 逐段译成中文，存到原文件旁的 译文\ 子文件夹，并进「我的文库 · 译文」'}</div></div><div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button> ` : ''}<div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
+  ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>翻译（全文）</h3><button class="libbtn" data-transfull="1" style="font-weight:600;font-size:12.5px">🌐 全文翻译成中文 PDF（免费）</button> <button class="libbtn" data-reader="1" style="font-weight:600;font-size:12.5px" title="全屏阅读：缩放、原文/译文对照、高亮、批注">📖 阅读 / 对照（批注）</button><div class="notice" id="transmsg">${w.zhpdf ? '译文已存：' + esc(w.zhpdf) : '把整篇 PDF 逐段译成中文，存到原文件旁的 译文\ 子文件夹，并进「我的文库 · 译文」'}</div></div><div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button> ` : ''}<div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
   ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新译摘要' : 'AI 译摘要'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>导出参考文献</h3><button class="libbtn" data-exp="gbt">GB/T 7714</button> <button class="libbtn" data-exp="bib">BibTeX</button> <button class="libbtn" data-exp="ris">RIS</button></div>
@@ -1081,6 +1082,7 @@ async function pdfPreviewShow(w){
   document.getElementById('pdfpaneClose').onclick = pdfPaneHide;
   const body = document.getElementById('pdfscroll'), stat = document.getElementById('pdfstat');
   body.innerHTML = '<div id="pdfLoadMsg" style="padding:10px;color:#6b7280;font-size:12px">正在取 PDF…</div>';
+  _pdfZoom = 1; _pdfDocCur = null;
   try{
     const u8 = await pdfBytesFor(w);
     if(_pdfCurId !== w.i) return;
@@ -1088,28 +1090,67 @@ async function pdfPreviewShow(w){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
     const doc = await pdfjsLib.getDocument({ data: u8.slice() }).promise;
     if(_pdfCurId !== w.i) return;
-    body.innerHTML = '';
-    const W0 = (body.clientWidth || 370) - 14;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const maxP = Math.min(doc.numPages, 120);
-    for(let p = 1; p <= maxP; p++){
-      if(_pdfCurId !== w.i) return;
-      stat.textContent = p + ' / ' + doc.numPages;
-      const page = await doc.getPage(p);
-      const vp0 = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: W0 / vp0.width });
-      const cv = document.createElement('canvas');
-      cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr);
-      cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px';
-      body.appendChild(cv);
-      const ctx = cv.getContext('2d');
-      await page.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
-    }
-    if(_pdfCurId === w.i) stat.textContent = '共 ' + doc.numPages + ' 页' + (doc.numPages > 120 ? '（只预览前 120 页）' : '');
+    _pdfDocCur = { id: w.i, doc };
+    await pdfPaintCur(false);
   }catch(e){
     if(_pdfCurId === w.i) body.innerHTML = '<div style="padding:10px;color:#b45309;font-size:12px">预览没取到：' + esc((e && e.message) || String(e)) + '</div>';
   }
 }
+let _pdfZoom = 1, _pdfDocCur = null, _pdfPaintTok = 0;
+const PDF_ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3];
+async function pdfPaintCur(keepPos){
+  const cur = _pdfDocCur; if(!cur) return;
+  const body = document.getElementById('pdfscroll'), stat = document.getElementById('pdfstat');
+  if(!body) return;
+  if(_pdfCurId !== cur.id) return;
+  const doc = cur.doc, tok = ++_pdfPaintTok;
+  const oldTop = body.scrollTop, oldH = Math.max(1, body.scrollHeight);
+  body.innerHTML = '';
+  const W0 = Math.max(120, ((body.clientWidth || 370) - 14) * _pdfZoom);
+  const dpr = W0 > 700 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+  const cap = _pdfZoom > 1.4 ? 60 : 120;
+  const maxP = Math.min(doc.numPages, cap);
+  const pct = document.getElementById('pdfZoomPct'); if(pct) pct.textContent = Math.round(_pdfZoom * 100) + '%';
+  try{
+    for(let p = 1; p <= maxP; p++){
+      if(tok !== _pdfPaintTok || _pdfCurId !== cur.id) return;
+      stat.textContent = '渲染 ' + p + ' / ' + maxP;
+      const page = await doc.getPage(p);
+      const vp0 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: W0 / vp0.width });
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.floor(vp.width * dpr)); cv.height = Math.max(1, Math.floor(vp.height * dpr));
+      cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px';
+      body.appendChild(cv);
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+    }
+    if(tok === _pdfPaintTok){
+      stat.textContent = '共 ' + doc.numPages + ' 页' + (doc.numPages > maxP ? '（已渲染前 ' + maxP + ' 页）' : '');
+      if(keepPos && oldH) body.scrollTop = Math.round(oldTop / oldH * Math.max(1, body.scrollHeight));
+    }
+  }catch(e){
+    if(tok === _pdfPaintTok) stat.textContent = '渲染出错：' + ((e && e.message) || e);
+  }
+}
+function pdfZoomStep(dir){
+  if(!_pdfDocCur) return;
+  if(dir > 0){ let nz = PDF_ZOOMS[PDF_ZOOMS.length-1]; for(const v of PDF_ZOOMS){ if(v > _pdfZoom + 0.005){ nz = v; break; } } _pdfZoom = nz; }
+  else { let nz = PDF_ZOOMS[0]; for(let i = PDF_ZOOMS.length-1; i >= 0; i--){ if(PDF_ZOOMS[i] < _pdfZoom - 0.005){ nz = PDF_ZOOMS[i]; break; } } _pdfZoom = nz; }
+  pdfPaintCur(true).catch(()=>{});
+}
+(function(){
+  const zi = document.getElementById('pdfZoomIn'), zo = document.getElementById('pdfZoomOut'), zf = document.getElementById('pdfZoomFit');
+  if(zi) zi.onclick = () => pdfZoomStep(1);
+  if(zo) zo.onclick = () => pdfZoomStep(-1);
+  if(zf) zf.onclick = () => { if(!_pdfDocCur) return; _pdfZoom = 1; pdfPaintCur(true).catch(()=>{}); };
+  const sc = document.getElementById('pdfscroll');
+  if(sc) sc.addEventListener('wheel', e => {
+    if(!(e.ctrlKey || e.metaKey)) return;
+    if(!_pdfDocCur) return;
+    e.preventDefault();
+    pdfZoomStep(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+})();
 /* ---------- 从 PDF 自动识别题录（标题/DOI/作者/年份/摘要），供导出 ---------- */
 async function pdfAutoMeta(w){
   if(!w || !w.i) return;
@@ -1228,6 +1269,22 @@ async function aiTranslate(w){
   }catch(e){ if(box) box.textContent = '翻译失败：' + ((e && e.message) || e); }
   finally { w._zhBusy = 0; }
 }
+function openReaderForWork(w){
+  if(!w) return;
+  const g = byId.get(w.i) || {};
+  const pdfLocal = w.pdfLocal || g.pdfLocal || '';
+  const pdf = w.pdf || g.pdf || '';
+  const zhpdf = w.zhpdf || g.zhpdf || '';
+  if(!pdfLocal && !pdf && !zhpdf){ try{ toast('这篇没有可读的 PDF（原文/译文都没有）'); }catch(_){} return; }
+  if(!(window.YMReader && window.YMReader.open)){ try{ toast('阅读器模块没加载'); }catch(_){} return; }
+  window.YMReader.open({
+    id: w.i || ('local' + Date.now()),
+    title: (w.t || '未命名').slice(0, 70),
+    orig: (pdfLocal || pdf) ? { path: pdfLocal || '', url: pdf || '' } : null,
+    zh: zhpdf ? { path: zhpdf } : null,
+    compare: !!zhpdf,
+  });
+}
 function libPutZh(w){
   if(!w || (!w.zh && !w.zhpdf)) return;
   let L = LIBS.find(l => l.name === '译文');
@@ -1238,7 +1295,7 @@ function libPutZh(w){
     const copy = { i: w.i, t: w.t, y: w.y || 0, c: w.c || 0, v: w.v || '', f: w.f || '', sf: w.sf || '', tpid: w.tpid || '',
       doi: w.doi || '', a: w.a || '', ab: w.ab || (w.a ? 1 : 0),
       au: (w.au || []).map(x => [x[0] || '', x[1] || '']), r: (w.r || []).slice(0, 20), ce: [], s: [], rt: [],
-      src: '译文', zh: w.zh || '', zhpdf: w.zhpdf || '' };
+      src: '译文', zh: w.zh || '', zhpdf: w.zhpdf || '', pdf: w.pdf || '', pdfLocal: w.pdfLocal || '' };
     libAddWork(L, copy);
     try{ toast('译文已加入我的文库「译文」'); }catch(_){}
   }
@@ -1444,6 +1501,7 @@ function bindDetail(){
   document.querySelectorAll('#detail [data-zh]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) aiTranslate(w); });
   document.querySelectorAll('#detail [data-exp]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) exportOne(w, el.dataset.exp); });
   document.querySelectorAll('#detail [data-transfull]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) pdfFullTranslate(w); });
+  document.querySelectorAll('#detail [data-reader]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) openReaderForWork(w); });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
@@ -3447,9 +3505,10 @@ function renderLibMain(){
   document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
   const box = document.getElementById('lvworks');
   box.innerHTML = L.works.length ? L.works.map(w =>
-      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-read="' + w.i + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
+  box.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.read); if(w0) openReaderForWork(w0); });
   box.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.tr); if(w0) { try{ toast('开始全文翻译：' + (w0.t || '').slice(0, 30)); }catch(_){} pdfFullTranslate(w0); } });
   box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
   computeLibSims(L);
