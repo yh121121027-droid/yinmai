@@ -87,6 +87,10 @@
       '#ymrdrEdit button{font:inherit;font-size:12px;padding:2px 9px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:5px;cursor:pointer}',
       '#ymrdrEdit button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}',
       '#ymrdrEdit .hint{font-size:11px;color:var(--muted);margin-bottom:4px;max-height:44px;overflow:hidden}',
+      '.rdrTxt{padding:10px 16px 40px;line-height:1.85;font-family:"Times New Roman","SimSun","宋体",serif;color:var(--text);max-width:880px;margin:0 auto}',
+      '.rdrTxtPg{margin-bottom:14px;border-bottom:1px dashed var(--line);padding-bottom:12px}',
+      '.rdrTxtLbl{font-size:11px;color:var(--muted);margin-bottom:6px}',
+      '.rdrTxtP{margin:0 0 .6em;text-align:justify;white-space:pre-wrap;word-break:break-word}',
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -112,6 +116,10 @@
       syncGuard: false,
       hasOrig: false,
       hasZh: false,
+      zhMode: 'pdf',
+      zhText: null,
+      zhTextTok: 0,
+      fs: (function(){ try { const v = parseInt(localStorage.getItem('ym_rdr_fs') || '15', 10); return (v >= 11 && v <= 28) ? v : 15; } catch (e) { return 15; } })(),
     };
     buildDOM();
     document.getElementById('ymrdrTitle').textContent = R.title;
@@ -145,6 +153,7 @@
     const btnCmp = document.getElementById('ymrdrCmp');
     btnCmp.disabled = !R.hasZh;
     btnCmp.title = R.hasZh ? '原文与译文并排对照' : '这篇还没有译文 PDF：先回「我的文库」或详情里点「全文翻译成中文 PDF」';
+    paintZhMode();
     if (R.hasZh && o.compare !== false) setCompare(true);
     else layout();
     renderAnnList();
@@ -187,6 +196,9 @@
       + '<button id="ymrdrZoomFit" title="适应栏宽 100%">适应</button>'
       + '<span style="width:1px;height:16px;background:var(--line);margin:0 4px"></span>'
       + '<button id="ymrdrCmp" title="原文与译文并排对照">📖 对照译文</button>'
+      + '<button id="ymrdrZhPdf" title="译文按 PDF 原样显示">译文PDF</button>'
+      + '<button id="ymrdrZhTxt" title="译文按文本显示，可自定义字号">译文文本</button>'
+      + '<span id="ymrdrFsBox" style="display:none;align-items:center;gap:4px"><button id="ymrdrFsDown" title="译文文本字号减小">A−</button><span id="ymrdrFsVal" style="min-width:34px;text-align:center">15px</span><button id="ymrdrFsUp" title="译文文本字号加大">A+</button></span>'
       + '<button id="ymrdrSync" class="on" title="两侧按比例同步滚动">↕ 同步滚动</button>'
       + '<span style="width:1px;height:16px;background:var(--line);margin:0 4px"></span>'
       + '<button id="ymrdrToolSel" class="on" title="选择 / 点开已有批注">✏ 指针</button>'
@@ -248,6 +260,10 @@
     document.getElementById('ymrdrZoomOut').onclick = () => stepZoom(-1);
     document.getElementById('ymrdrZoomFit').onclick = () => { R.zoom = 1; applyZoom(); };
     document.getElementById('ymrdrCmp').onclick = () => { if (!R.hasZh) return; setCompare(!R.compare); };
+    document.getElementById('ymrdrZhPdf').onclick = () => setZhMode('pdf');
+    document.getElementById('ymrdrZhTxt').onclick = () => setZhMode('text');
+    document.getElementById('ymrdrFsUp').onclick = () => changeFs(1);
+    document.getElementById('ymrdrFsDown').onclick = () => changeFs(-1);
     document.getElementById('ymrdrSync').onclick = () => {
       R.sync = !R.sync;
       document.getElementById('ymrdrSync').classList.toggle('on', R.sync);
@@ -334,6 +350,7 @@
     if (R.cols.L) p.push('原文 ' + R.cols.L.doc.numPages + ' 页');
     if (R.cols.R) p.push('译文 ' + R.cols.R.doc.numPages + ' 页');
     p.push('缩放 ' + Math.round(R.zoom * 100) + '%');
+    if (R.hasZh && R.zhMode === 'text') p.push('译文文本 字号 ' + R.fs + 'px（A−/A+ 调）');
     p.push('批注 ' + (R.ann.h.length + R.ann.n.length) + ' 条');
     p.push('高亮：拖矩形选区域；批注：点页面插笔记；点已有标记可写/改备注');
     el.textContent = p.join(' · ');
@@ -357,16 +374,96 @@
     const cmp = !!(R.compare && R.cols.R);
     const colR = document.getElementById('ymrdrColR');
     colR.style.display = cmp ? 'flex' : 'none';
-    if (!cmp && R.cols.R) { // 隐藏译文时先断开它的观察器，省资源
+    const txtMode = cmp && R.zhMode === 'text';
+    const clearR = () => {
+      if (!R.cols.R) return;
       if (R.cols.R.io) { try { R.cols.R.io.disconnect(); } catch (e) {} R.cols.R.io = null; }
       R.cols.R.tok++;
-      R.cols.R.sc.innerHTML = '';
       R.cols.R.pages = []; R.cols.R.limit = 0;
-    }
-    // 重建两列（宽度变了）
+      R.cols.R.sc.innerHTML = '';
+    };
+    if (!cmp) clearR();
     rebuildCol(R.cols.L);
-    if (cmp) rebuildCol(R.cols.R);
+    if (cmp) {
+      if (txtMode) {
+        clearR();
+        ensureZhText().then(() => { if (R && R.zhMode === 'text' && R.compare) return renderZhText(); }).catch(() => {});
+      } else {
+        rebuildCol(R.cols.R);
+      }
+    }
     document.getElementById('ymrdrZoomPct').textContent = Math.round(R.zoom * 100) + '%';
+    paintZhMode();
+    status();
+  }
+
+  function paintZhMode() {
+    if (!R) return;
+    const has = !!R.hasZh;
+    const bp = document.getElementById('ymrdrZhPdf'), bt = document.getElementById('ymrdrZhTxt'), fb = document.getElementById('ymrdrFsBox');
+    if (!bp) return;
+    bp.style.display = has ? '' : 'none';
+    bt.style.display = has ? '' : 'none';
+    bp.classList.toggle('on', has && R.zhMode === 'pdf');
+    bt.classList.toggle('on', has && R.zhMode === 'text');
+    fb.style.display = (has && R.zhMode === 'text') ? 'inline-flex' : 'none';
+    const fv = document.getElementById('ymrdrFsVal');
+    if (fv) fv.textContent = R.fs + 'px';
+  }
+
+  function setZhMode(m) {
+    if (!R || !R.hasZh) return;
+    R.zhMode = (m === 'text') ? 'text' : 'pdf';
+    if (!R.compare) {
+      R.compare = true;
+      document.getElementById('ymrdrCmp').classList.add('on');
+    }
+    layout();
+  }
+
+  async function ensureZhText() {
+    if (!R || !R.cols.R) return null;
+    if (R.zhText) return R.zhText;
+    const doc = R.cols.R.doc;
+    const out = [];
+    const n = Math.min(doc.numPages, 200);
+    for (let p = 1; p <= n; p++) {
+      const pg = await doc.getPage(p);
+      const tc = await pg.getTextContent();
+      const t = (tc.items || []).map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+      out.push({ p, t });
+    }
+    if (R) R.zhText = out;
+    return out;
+  }
+
+  async function renderZhText() {
+    if (!R || !R.cols.R) return;
+    const tok = ++R.zhTextTok;
+    const pages = await ensureZhText();
+    if (!R || R.zhTextTok !== tok || R.zhMode !== 'text' || !R.compare) return;
+    const sc = R.cols.R.sc;
+    const ratio = sc.scrollTop / Math.max(1, sc.scrollHeight);
+    if (!pages || !pages.length) {
+      sc.innerHTML = '<div style="padding:12px;color:var(--muted)">译文里没提取到文字，可以切回「译文PDF」</div>';
+      return;
+    }
+    sc.innerHTML = '<div class="rdrTxt" id="ymrdrTxt" style="font-size:' + R.fs + 'px">'
+      + pages.map(pt => '<div class="rdrTxtPg"><div class="rdrTxtLbl">第 ' + pt.p + ' 页</div>'
+        + (pt.t ? '<p class="rdrTxtP">' + esc(pt.t) + '</p>' : '<div class="rdrTxtLbl">（本页无文字）</div>') + '</div>').join('')
+      + '</div>';
+    sc.scrollTop = Math.round(ratio * Math.max(1, sc.scrollHeight));
+    status();
+  }
+
+  function changeFs(d) {
+    if (!R) return;
+    R.fs = Math.max(11, Math.min(28, R.fs + d));
+    try { localStorage.setItem('ym_rdr_fs', String(R.fs)); } catch (e) {}
+    const fv = document.getElementById('ymrdrFsVal');
+    if (fv) fv.textContent = R.fs + 'px';
+    const el = document.getElementById('ymrdrTxt');
+    if (el) el.style.fontSize = R.fs + 'px';
     status();
   }
 

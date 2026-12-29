@@ -3012,6 +3012,18 @@ function openMyMenu(){
     document.addEventListener('click', h);
   }, 0);
 }
+/* 界面字号（整体缩放，Chromium CSS zoom；存在 localStorage ym_uiz） */
+function curUiZoom(){
+  try{ const v = parseFloat(localStorage.getItem('ym_uiz') || '1'); return (v >= 0.8 && v <= 1.4) ? v : 1; }catch(e){ return 1; }
+}
+function applyUiZoom(){
+  try{ const z = curUiZoom(); document.documentElement.style.zoom = (z === 1 ? '' : String(z)); }catch(e){}
+}
+function setUiZoom(v){
+  try{ localStorage.setItem('ym_uiz', String(v)); }catch(e){}
+  applyUiZoom();
+}
+try{ applyUiZoom(); }catch(e){}
 /* ==================== 设置（微信风格：分组列表 + 二级页） ==================== */
 let _setStack = [];
 function settingsClose(){ const d = document.getElementById('setpage'); if(d) d.style.display = 'none'; }
@@ -3036,6 +3048,7 @@ function settingsRender(){
     body += row('改密码', '', 'pw');
     body += grp('通用');
     body += row('界面与显示', (curTheme() === 'dark' ? '深色' : '浅色') + ' · ' + curScheme().name, 'display');
+    body += row('界面字号', Math.round(curUiZoom() * 100) + '%', 'display');
     body += row('数据模式', onlineMode() ? '联网' : '本地', 'mode');
     body += row('OpenAlex API Key', oaKey() ? '已设置' : '未设置', 'key');
     body += row('AI 翻译接口', (aiCfg().model || '默认'), 'ai');
@@ -3053,6 +3066,11 @@ function settingsRender(){
     body += grp('色系（图谱 / 热力图）');
     SCHEMES.forEach(sc => {
       body += row(sc.name + ' ' + sc.pal.slice(0, 4).map(c => '<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + c + ';margin-left:3px"></i>').join(''), (sc.id === _scheme ? '✓' : ''), 'scheme:' + sc.id);
+    });
+    body += grp('界面字号（整体缩放，立即生效）');
+    [[0.9, '小 · 90%'], [1, '标准 · 100%'], [1.1, '大 · 110%'], [1.25, '特大 · 125%'], [1.4, '超大 · 140%']].forEach(it => {
+      const v = it[0], on = Math.abs(curUiZoom() - v) < 0.001;
+      body += row(it[1], on ? '<span style="color:var(--accent);font-weight:700">✓</span>' : '', 'uiz:' + v);
     });
   } else if(cur === 'storage'){
     const works = (LIBS || []).reduce((a, L) => a + (L.works || []).length, 0);
@@ -3084,6 +3102,7 @@ function settingsRender(){
         else if(a === 'theme'){ toggleTheme(); settingsRender(); }
         else if(a.indexOf('scheme:') === 0){ setScheme(a.slice(7)); settingsRender(); }
         else if(a === 'clearcache'){ oaCacheReset(); toast('联网缓存已清空'); settingsRender(); }
+        else if(a.indexOf('uiz:') === 0){ setUiZoom(parseFloat(a.slice(4))); settingsRender(); }
       }catch(e){ toast(String((e && e.message) || e)); }
     };
   });
