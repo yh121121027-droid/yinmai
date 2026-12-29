@@ -6,11 +6,14 @@
   signIn({ m: 'email', email: 'abc@test.com', name: 'abc@test.com' });
   await sleep(700);
   o.uid1 = state.user.uid; o.primary1 = state.user.primary;
-  o.onboard_dlg = !!document.getElementById('profdlg');
-  // 填资料保存
-  document.getElementById('profName').value = '张三';
-  document.getElementById('profOrg').value = '清华';
-  document.getElementById('profSave').click(); await sleep(200);
+  o.onboard_dlg = !!document.getElementById('onbdlg');
+  // 首次登录走三步引导向导（obName/研究方向/完成）
+  document.getElementById('obName').value = '张三';
+  document.getElementById('obOrg').value = '清华';
+  document.getElementById('obNext').click(); await sleep(50);
+  const f1 = document.querySelector('#onbdlg [data-f]'); if(f1) f1.click();
+  document.getElementById('obNext').click(); await sleep(50);
+  document.getElementById('obDone').click(); await sleep(150);
   o.done = !!profOf(o.uid1).done; o.pname = profOf(o.uid1).name;
   // 2) 往邮箱账号里塞一个文库
   libCreate('张三的库');
