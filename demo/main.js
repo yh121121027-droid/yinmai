@@ -308,7 +308,7 @@ ipcMain.handle('ai:chat', async (_e, payload) => {
     if (!/^https?:\/\//i.test(base)) return { ok: false, error: 'Base URL 要以 http(s):// 开头' };
     // 免 key providers / 完整端点也能用：已经是 /chat/completions 或 /openai 结尾就不再拼
     if (!/\/chat\/completions$/.test(base) && !/\/openai$/.test(base)) base += '/chat/completions';
-    const _hdrs = { 'Content-Type': 'application/json' };
+    const _hdrs = { 'Content-Type': 'application/json', 'Referer': 'https://yinmai.app', 'Origin': 'https://yinmai.app' };
     if (p.key) _hdrs['Authorization'] = 'Bearer ' + String(p.key);
     const r = await _fetchT(base, {
       method: 'POST',
@@ -316,7 +316,25 @@ ipcMain.handle('ai:chat', async (_e, payload) => {
       body: JSON.stringify({ model: p.model, messages: p.messages || [], temperature: typeof p.temperature === 'number' ? p.temperature : 0.2, stream: false })
     }, 180000);
     const t = await r.text();
-    if (!r.ok) return { ok: false, error: 'HTTP ' + r.status + ' ' + t.slice(0, 200) };
+    if (!r.ok) {
+      // 免费通道会 402 FREE_LIMIT（"1 reply every 45 seconds" / "Retry after Ns"）：把等待秒数带回渲染层
+      let ra = 0;
+      try { const j2 = JSON.parse(t); ra = Number(j2.retry_after || (j2.error && j2.error.retry_after) || 0) || 0; } catch (_) {}
+      const m = /Retry after (\d+)\s*s/i.exec(t); if (!ra && m) ra = Number(m[1]) || 0;
+      if (!ra && r.status === 402) ra = 45;
+      const freeLimit = /FREE_LIMIT/i.test(t);
+      // 402 且带等待时间 → 主进程按等待时间自动重拨一次，省得渲染层白判失败
+      if (freeLimit && ra > 0 && ra <= 70) {
+        await new Promise(res => setTimeout(res, (ra + 1) * 1000));
+        const r2b = await _fetchT(base, { method: 'POST', headers: _hdrs, body: JSON.stringify({ model: p.model, messages: p.messages || [], temperature: typeof p.temperature === 'number' ? p.temperature : 0.2, stream: false }) }, 180000);
+        const t2b = await r2b.text();
+        if (r2b.ok) {
+          try { const j2b = JSON.parse(t2b); const m2b = (((j2b.choices || [])[0] || {}).message || {}).content || ''; if (m2b) return { ok: true, text: String(m2b) }; } catch (_) {}
+        }
+        return { ok: false, error: 'HTTP ' + r2b.status + ' ' + t2b.slice(0, 200), retryAfter: ra };
+      }
+      return { ok: false, error: 'HTTP ' + r.status + ' ' + t.slice(0, 200), retryAfter: ra };
+    }
     let j = null; try { j = JSON.parse(t); } catch (e) { return { ok: false, error: '返回的不是 JSON' }; }
     const msg = (((j.choices || [])[0] || {}).message || {}).content || '';
     if (!msg) return { ok: false, error: '返回里没有内容' };
@@ -381,6 +399,7 @@ function _cmpVer(a, b) {
   return 0;
 }
 // 检查更新（GitHub Releases，公开仓库）
+ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:update', async () => {
   const cur = app.getVersion();
   const OWNER = 'yh121121027-droid', REPO = 'yinmai';

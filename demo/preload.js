@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('ymZoom', {
 });
 
 contextBridge.exposeInMainWorld('ymApp', {
+  getVersion: () => ipcRenderer.invoke('app:version'),
   checkUpdate: () => ipcRenderer.invoke('app:update'),
   downloadUpdate: (p) => ipcRenderer.invoke('app:downloadUpdate', p),
   runInstaller: (p) => ipcRenderer.invoke('app:runInstaller', p),

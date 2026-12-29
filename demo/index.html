@@ -1338,8 +1338,10 @@ function openReaderForWork(w, opt){
       if (!g0) return null;
       if (g0.zhpdf) return { zh: g0.zhpdf };
       try { await pdfFullTranslate(g0); } catch (e) { try { toast('翻译没成：' + ((e && e.message) || e)); } catch (_) {} }
-      if (w.zhpdf) return { zh: w.zhpdf };
-      return g0.zhpdf ? { zh: g0.zhpdf } : null;
+      const zhOut = g0.zhpdf || (w && w.zhpdf) || '';
+      if (zhOut) { try { w.zhpdf = w.zhpdf || zhOut; } catch (_) {} return { zh: zhOut }; }
+      const tm = ((document.getElementById('transmsg') || {}).textContent || '').replace(/^全文翻译 \d+ \/ \d+ …$/, '').trim();
+      throw new Error(tm || '翻译没成（看看设置→AI 翻译接口是否可用）');
     },
   });
 }
@@ -1511,12 +1513,13 @@ async function pdfFullTranslate(w){
     const out = [];
     let failN = 0;
     for(let i = 0; i < chunks.length; i++){
+      if(i) await new Promise(res => setTimeout(res, 800));
       say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' …');
       const _hit = _trCacheGet(chunks[i].t);
       if(_hit){ out.push({ p: chunks[i].p, t: _hit }); continue; }
       let r = null;
       for(let att = 0; att < 3 && !(r && r.ok); att++){
-        if(att) await new Promise(res => setTimeout(res, 1200 * att));
+        if(att){ const w = (r && r.retryAfter) ? Math.min(70, r.retryAfter + 2) : 1200 * att; await new Promise(res => setTimeout(res, w * 1000)); }
         try{
           r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
             { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' },
@@ -3327,7 +3330,7 @@ function settingsRender(){
     body += row('AI 翻译接口', (aiCfg().model || '默认'), 'ai');
     body += row('存储空间', '缓存 ' + oaCacheCount() + ' 篇', 'storage');
     body += grp('帮助与关于');
-    body += row('检查更新', 'v0.1.0', 'update');
+    body += row('检查更新', 'v' + (window._ymVer || '0.2.0'), 'update');
     body += row('关于引脉', '', 'about');
     body += row('支持引脉（打赏）', '', 'donate');
     body += '<div style="height:14px"></div>';
@@ -3369,7 +3372,7 @@ function settingsRender(){
         else if(a === 'key') oaKeyDlg();
         else if(a === 'ai') aiDlg();
         else if(a === 'update') checkUpdate(false);
-        else if(a === 'about') toast('引脉 v0.1.0 · AGPL-3.0 · 数据来自 OpenAlex(CC0) · github.com/yh121121027-droid/yinmai');
+        else if(a === 'about') toast('引脉 v' + (window._ymVer || '0.2.0') + ' · AGPL-3.0 · 数据来自 OpenAlex(CC0) · github.com/yh121121027-droid/yinmai');
         else if(a === 'donate') donateDlg();
         else if(a === 'logout'){ settingsClose(); signOut(); }
         else if(a === 'theme'){ toggleTheme(); settingsRender(); }
@@ -3493,6 +3496,7 @@ document.querySelectorAll('.themebtn').forEach(b => b.onclick = toggleTheme);
 document.querySelectorAll('.schemebtn').forEach(b => b.onclick = () => schemeDlg());
 applyTheme(curTheme());
 try{ _schemeLegend(); }catch(e){}
+(async () => { try { if(window.ymApp && window.ymApp.getVersion) window._ymVer = await window.ymApp.getVersion(); } catch(_){} })();
 setTimeout(() => { checkUpdate(true); }, 6000);
 document.addEventListener('keydown', e => {
   const tg = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
