@@ -1755,7 +1755,8 @@ function signIn(user){
   state.user = u; localStorage.setItem(SES_KEY, JSON.stringify(u));
   try{ loadLibs(); }catch(e){}
   refreshUserChip();
-  if(!p.done){ setTimeout(() => { try{ openOnboard(); }catch(e){} }, 400); }
+  if(!p.done){ setTimeout(() => { try{ openOnboard(); }catch(e){} }, 1400); }
+  setTimeout(() => { try{ checkUpdate(true); }catch(e){} }, 2200);
 }
 function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; refreshUserChip(); try{ loadLibs(); }catch(e){} showLogin(); }
 
@@ -2614,22 +2615,49 @@ function drawFieldMap(){
     it.el = gg;
     g.appendChild(gg);
   }
-  const xballs = [];
+  const xballs = [], xlinks = [];
   if(showCross){
     const xplaced = [];
+    const occ = placed.map(p => {
+      const lw = _tw(p.nm || '', p.fs || 12) + 10;
+      return { cx: p.x, cy: p.y, R: p.R, lb: { x: p.x - lw / 2, y: p.y + p.r + 2, w: lw, h: 30 } };
+    });
+    const hitAny = (x, y, r, lb) => {
+      const inter = (a, b) => (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y);
+      for(const o of occ){
+        if(Math.hypot(o.cx - x, o.cy - y) <= o.R + r + 2) return true;
+        if(inter(lb, o.lb)) return true;
+      }
+      for(const o of xplaced){
+        if(Math.hypot(o.x - x, o.y - y) <= o.R + r + 2) return true;
+        if(inter(lb, o.lb)) return true;
+      }
+      return false;
+    };
+    const shortF = src => {
+      const t = String(src || '');
+      const a = t.split(/与|和/)[0].trim();
+      return a.length >= 2 ? a : t.slice(0, 3);
+    };
     for(const c of (F.cross || []).slice(0, 10)){
       const A = placed.find(x=>x.fid===c.a && x.kind==='field'), B = placed.find(x=>x.fid===c.b && x.kind==='field');
       if(!A || !B) continue;
       const r = Math.max(7, Math.min(20, 6 + Math.sqrt(c.n)*0.09));
-      const lbl = (A.label || '').slice(0,3) + '×' + (B.label || '').slice(0,3);
-      const Rx = Math.max(r + 6, _tw(lbl, 11.5) / 2 + 6);
-      let bx = (A.x + B.x)/2, by = (A.y + B.y)/2, found = false;
-      for(let k=0;k<900 && !found;k++){
-        const ang = k * 0.55, rad = k * 5;
-        const x = bx + Math.cos(ang) * rad, y = by + Math.sin(ang) * rad;
-        if(x - Rx < 6 || x + Rx > W - 6 || y - Rx < 48 || y + Rx > H - 6) continue;
-        if(placed.some(p => Math.hypot(p.x - x, p.y - y) <= p.R + Rx)) continue;
-        if(xplaced.some(p => Math.hypot(p.x - x, p.y - y) <= p.R + Rx)) continue;
+      const lbl = shortF(A.label) + '×' + shortF(B.label);
+      const lw = _tw(lbl, 11.5) + 10;
+      const Rx = Math.max(r + 6, lw / 2 + 2);
+      const mkLB = (x, y) => ({ x: x - lw / 2, y: y + r + 3, w: lw, h: 26 });
+      const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+      let bx = mx, by = my, found = false;
+      // 先在两母球中点附近找一个不压球、不压字的位置（受控半径：最远 420px，不再乱飞）
+      for(let k = 0; k < 520 && !found; k++){
+        const ang = k * 0.9;
+        const rad = (k < 260) ? Math.min(300, 6 + k * 1.1) : Math.min(420, 6 + k * 1.1);
+        const x = mx + Math.cos(ang) * rad * 1.25, y = my + Math.sin(ang) * rad * 0.85;
+        if(x - Rx < 8 || x + Rx > W - 8 || y - Rx < 48 || y + Rx > H - 8) continue;
+        const lb = mkLB(x, y);
+        if(lb.x < 4 || lb.x + lb.w > W - 4 || lb.y + lb.h > H - 4) continue;
+        if(hitAny(x, y, Rx, lb)) continue;
         bx = x; by = y; found = true;
       }
       const gg = ns('g'); gg.setAttribute('class', 'xball');
@@ -2640,10 +2668,37 @@ function drawFieldMap(){
       tt.setAttribute('font-size', 11.5); tt.setAttribute('fill', TV('--text','#2a3352')); tt.setAttribute('font-weight', '600');
       tt.setAttribute('paint-order', 'stroke'); tt.setAttribute('stroke', TV('--panel','#ffffff')); tt.setAttribute('stroke-width', '4');
       gg.appendChild(tt);
+      const tipNode = ns('title'); tipNode.textContent = (A.label || '') + ' × ' + (B.label || ''); gg.appendChild(tipNode);
       ballDraggable(svgMap, gg, () => enterFieldPair(c.a, c.b));
       xballs.push({el: gg, A, B, bx: bx, by: by});
-      xplaced.push({x: bx, y: by, R: Rx});
+      xplaced.push({x: bx, y: by, R: Rx, lb: mkLB(bx, by)});
+      xlinks.push({ x1: A.x, y1: A.y, ra: A.r, x2: bx, y2: by, rb: r });
+      xlinks.push({ x1: B.x, y1: B.y, ra: B.r, x2: bx, y2: by, rb: r });
       g.appendChild(gg);
+    }
+    // 交叉球 → 两个母领域 的连线（画在球下层，虚线淡色；太近就只留球）
+    if(xlinks.length){
+      const lg = ns('g'); lg.setAttribute('class', 'xlink');
+      xlinks.forEach(L => {
+        const dx = L.x2 - L.x1, dy = L.y2 - L.y1, d = Math.hypot(dx, dy) || 1;
+        if(d <= L.ra + L.rb + 8) return;
+        const ux = dx / d, uy = dy / d;
+        const p1x = L.x1 + ux * (L.ra + 2), p1y = L.y1 + uy * (L.ra + 2);
+        const p2x = L.x2 - ux * (L.rb + 2), p2y = L.y2 - uy * (L.rb + 2);
+        const px = (p1x + p2x) / 2, py = (p1y + p2y) / 2;
+        const bend = Math.min(26, d * 0.08);
+        const nx = -(p2y - p1y) / d * bend, ny = (p2x - p1x) / d * bend;
+        const ln = ns('path');
+        ln.setAttribute('d', 'M' + p1x.toFixed(1) + ',' + p1y.toFixed(1) + ' Q' + (px + nx).toFixed(1) + ',' + (py + ny).toFixed(1) + ' ' + p2x.toFixed(1) + ',' + p2y.toFixed(1));
+        ln.setAttribute('fill', 'none');
+        ln.setAttribute('stroke', curScheme().cross);
+        ln.setAttribute('stroke-width', '1.4');
+        ln.setAttribute('stroke-opacity', '0.55');
+        ln.setAttribute('stroke-dasharray', '4 4');
+        ln.setAttribute('stroke-linecap', 'round');
+        lg.appendChild(ln);
+      });
+      svgMap.insertBefore(lg, g);
     }
   }
 }
@@ -3145,35 +3200,65 @@ function updProgSet(p){
   if(bar) bar.style.width = pct + '%';
 }
 function updProgHide(){ const d = document.getElementById('updprog'); if(d) d.remove(); }
+let _updPrompted = '', _updLastAt = 0;
+function showUpdatePrompt(r){
+  if(!r || !r.newer) return;
+  const lat = String(r.latest || '');
+  if(_updPrompted === lat) return;
+  _updPrompted = lat;
+  let d = document.getElementById('updDlg');
+  if(d) d.remove();
+  d = document.createElement('div');
+  d.id = 'updDlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.42);display:flex;align-items:center;justify-content:center;z-index:940';
+  const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
+  const mb = a && a.size ? (' · ' + Math.round(a.size / 1048576) + ' MB') : '';
+  d.innerHTML = '<div style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:18px 20px 14px;width:390px;max-width:92vw;box-shadow:0 10px 40px rgba(0,0,0,.32)">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">🎉 发现新版本 v' + esc(lat) + '</div>'
+    + '<div style="font-size:12.5px;color:var(--muted);line-height:1.8">当前 v' + esc(r.current || '') + ' → 最新 v' + esc(lat) + mb + '。<br>点「立即下载并安装」全自动完成；账号、文库、批注全部保留（安装前自动快照）。</div>'
+    + '<div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;flex-wrap:wrap">'
+    + '<button id="updLater" class="fmbtn">稍后再说</button>'
+    + '<button id="updPage" class="fmbtn">打开发布页</button>'
+    + '<button id="updGo" class="fmbtn" style="background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700">立即下载并安装</button>'
+    + '</div></div>';
+  document.body.appendChild(d);
+  d.onclick = e => { if(e.target === d) d.remove(); };
+  document.getElementById('updLater').onclick = () => { try{ d.remove(); }catch(_){} };
+  document.getElementById('updPage').onclick = () => { try{ window.ymOAuth.open((r && r.url) || 'https://github.com/yh121121027-droid/yinmai/releases'); }catch(_){} };
+  document.getElementById('updGo').onclick = () => { try{ d.remove(); }catch(_){} doUpdateInstall(r); };
+}
+async function doUpdateInstall(r){
+  try{
+    const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
+    if(!a){ if(r.url) window.ymOAuth.open(r.url); return; }
+    toast('开始下载更新 v' + r.latest + ((a.size || 0) > 0 ? '（' + Math.round(a.size / 1048576) + ' MB）' : '') + '…');
+    try{ if(window.ymApp && window.ymApp.onUpdateProgress){ window.ymApp.onUpdateProgress(p => updProgSet(p)); updProgShow(); } }catch(_){}
+    let dr = { ok:false, error:'没带下载通道' };
+    try{ if(window.ymApp && window.ymApp.downloadUpdate) dr = await window.ymApp.downloadUpdate({ url: a.url, name: a.name }); } finally { setTimeout(updProgHide, 400); }
+    if(dr && dr.ok){
+      try{
+        const snap = { at: new Date().toISOString(), from: r.current, to: r.latest, ls: {} };
+        for(let i = 0; i < localStorage.length; i++){
+          const k = localStorage.key(i);
+          if(k && k.indexOf('ym_') === 0) snap.ls[k] = localStorage.getItem(k);
+        }
+        if(window.ymApp && window.ymApp.backupState) await window.ymApp.backupState(snap);
+      }catch(_){}
+      toast('下载完成，正在启动安装程序…（账号和文库会保留，安装前已自动快照）');
+      if(window.ymApp && window.ymApp.runInstaller) await window.ymApp.runInstaller(dr.path);
+      else toast('安装包已下载：' + dr.path);
+    } else toast('更新下载失败：' + ((dr && dr.error) || ''));
+  }catch(e){ toast('更新失败：' + ((e && e.message) || e)); }
+}
 async function checkUpdate(silent){
+  const now = Date.now();
+  if(silent && now - _updLastAt < 60000) return;
+  _updLastAt = now;
   try{
     const r = (window.ymApp && window.ymApp.checkUpdate) ? await window.ymApp.checkUpdate() : { ok: false, error: '没带更新通道' };
     if(!r || !r.ok){ if(!silent) toast('检查更新失败：' + ((r && r.error) || '')); return; }
-    if(r.newer){
-      if(silent){ try{ toast('发现新版本 v' + r.latest + '，点顶栏「更新」下载'); }catch(_){} return; }
-      const go = window.confirm('发现新版本 v' + r.latest + '（当前 v' + r.current + '）\n点「确定」自动下载安装包并启动安装（约 200MB）\n点「取消」打开下载页');
-      if(go){
-        const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
-        if(!a){ if(r.url) window.ymOAuth.open(r.url); return; }
-        toast('开始下载更新 v' + r.latest + ((a.size || 0) > 0 ? '（' + Math.round(a.size / 1048576) + ' MB）' : '') + '…');
-        try{ if(window.ymApp && window.ymApp.onUpdateProgress){ window.ymApp.onUpdateProgress(p => updProgSet(p)); updProgShow(); } }catch(_){}
-        let dr = { ok: false, error: '没带下载通道' };
-        try{ if(window.ymApp && window.ymApp.downloadUpdate) dr = await window.ymApp.downloadUpdate({ url: a.url, name: a.name }); } finally { setTimeout(updProgHide, 400); }
-        if(dr && dr.ok){
-          try{
-            const snap = { at: new Date().toISOString(), from: r.current, to: r.latest, ls: {} };
-            for(let i = 0; i < localStorage.length; i++){
-              const k = localStorage.key(i);
-              if(k && k.indexOf('ym_') === 0) snap.ls[k] = localStorage.getItem(k);
-            }
-            if(window.ymApp && window.ymApp.backupState) await window.ymApp.backupState(snap);
-          }catch(_){}
-          toast('下载完成，正在启动安装程序…（账号和文库会保留，安装前已自动快照）');
-          if(window.ymApp && window.ymApp.runInstaller) await window.ymApp.runInstaller(dr.path);
-          else toast('安装包已下载：' + dr.path);
-        } else toast('更新下载失败：' + ((dr && dr.error) || ''));
-      } else if(r.url) window.ymOAuth.open(r.url);
-    } else if(!silent) toast('已是最新版本 v' + r.current);
+    if(r.newer){ showUpdatePrompt(r); return; }
+    if(!silent) toast('已是最新版本 v' + r.current);
   }catch(e){ if(!silent) toast('检查更新失败：' + ((e && e.message) || e)); }
 }
 
