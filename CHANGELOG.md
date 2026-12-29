@@ -14,7 +14,7 @@
 - 扫描件 OCR：渲染成图后交给视觉模型（需自行填视觉模型，例如 glm-4v-flash）。
 - 登录：ORCID / GitHub / 邮箱本地账号（PBKDF2 密码哈希）。
 - 主题：浅色/深色 + 5 套色系（默认石墨灰）；界面为 Hermes 风格（Inter + 等宽标签，中性黑白）。
-- 自动更新：启动 6 秒静默检查 + 顶栏「更新」，确认后自动下载安装包（SHA-256 校验，有 .sha256 时强制比对）并启动安装器。
+- 自动更新：启动 6 秒静默检查 + 顶栏「更新」，确认后自动下载安装包（SHA-256 校验，有 .sha256 时强制比对）、自动快照本地数据到 userDataackup\ 后再启动安装器，装完自动退出旧进程；账号/文库等数据在 `%APPDATA%\yinmai-demo`，升级与卸载都不会删（nsis deleteAppDataOnUninstall=false）。
 
 ### 安全
 - 从仓库移除 OAuth Client Secret（`oauth.json` 只保留公开的 Client ID；GitHub 用设备码流程无需 secret）。

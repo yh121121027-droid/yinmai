@@ -428,8 +428,24 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
   } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '下载超时' : String((e && e.message) || e) }; }
 });
 ipcMain.handle('app:runInstaller', async (_e, p) => {
-  try { const err = await shell.openPath(String(p || '')); return err ? { ok: false, error: err } : { ok: true }; }
-  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  try {
+    const err = await shell.openPath(String(p || ''));
+    if (err) return { ok: false, error: err };
+    setTimeout(() => { try { app.quit(); } catch (e) {} }, 1200);   // 让安装器能替换文件
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+// 更新前把渲染层本地数据（账号/文库/配置）快照到 userDataackup，只增不删
+ipcMain.handle('app:backupState', async (_e, payload) => {
+  try {
+    const dir = path.join(app.getPath('userData'), 'backup');
+    fs.mkdirSync(dir, { recursive: true });
+    const fp = path.join(dir, 'preupdate-' + Date.now() + '.json');
+    fs.writeFileSync(fp, JSON.stringify(payload || {}, null, 1));
+    const old = fs.readdirSync(dir).filter(x => /^preupdate-.*\.json$/.test(x)).sort();
+    while (old.length > 5) { try { fs.unlinkSync(path.join(dir, old.shift())); } catch (e) {} }
+    return { ok: true, path: fp };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
 app.whenReady().then(() => {

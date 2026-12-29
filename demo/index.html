@@ -2289,7 +2289,15 @@ async function checkUpdate(silent){
         toast('开始下载更新 v' + r.latest + ((a.size || 0) > 0 ? '（' + Math.round(a.size / 1048576) + ' MB）' : '') + '…');
         const dr = (window.ymApp && window.ymApp.downloadUpdate) ? await window.ymApp.downloadUpdate({ url: a.url, name: a.name }) : { ok: false, error: '没带下载通道' };
         if(dr && dr.ok){
-          toast('下载完成，正在启动安装程序…');
+          try{
+            const snap = { at: new Date().toISOString(), from: r.current, to: r.latest, ls: {} };
+            for(let i = 0; i < localStorage.length; i++){
+              const k = localStorage.key(i);
+              if(k && k.indexOf('ym_') === 0) snap.ls[k] = localStorage.getItem(k);
+            }
+            if(window.ymApp && window.ymApp.backupState) await window.ymApp.backupState(snap);
+          }catch(_){}
+          toast('下载完成，正在启动安装程序…（账号和文库会保留，安装前已自动快照）');
           if(window.ymApp && window.ymApp.runInstaller) await window.ymApp.runInstaller(dr.path);
           else toast('安装包已下载：' + dr.path);
         } else toast('更新下载失败：' + ((dr && dr.error) || ''));

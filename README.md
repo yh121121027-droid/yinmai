@@ -107,3 +107,4 @@ AGPL-3.0（见 LICENSE）。
 - 顶栏「更新」或启动 6 秒后静默检查；发现新版本 → 下载安装包到 `下载\引脉更新\` → 启动安装器。
 - Release 附件附带同名 `.sha256`；下载完成后应用会拉取并比对，不一致直接丢包报错。
 - 本地生成校验：`certutil -hashfile yinmai-0.1.0-setup.exe SHA256`
+- 更新不丢账号：数据在 `%APPDATA%\yinmai-demo`（localStorage / 文库 / oa_cache）。⚠️ 不要给 package.json 加顶层 `productName`——那会把数据目录改成 `%APPDATA%\引脉`，等于丢掉老用户的账号。更新前应用会自动把 `ym_*` 本地数据快照到 `%APPDATA%\yinmai-demoackup\preupdate-*.json`（保留最近 5 份）。

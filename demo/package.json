@@ -55,7 +55,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "引脉",
-      "artifactName": "yinmai-${version}-setup.exe"
+      "artifactName": "yinmai-${version}-setup.exe",
+      "deleteAppDataOnUninstall": false
     },
     "asarUnpack": [
       "native/**"
