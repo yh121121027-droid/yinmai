@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('ymApp', {
 
 contextBridge.exposeInMainWorld('ymAI', {
   chat: (p) => ipcRenderer.invoke('ai:chat', p),
+  cfgLoad: () => ipcRenderer.invoke('ai:cfgload'),
 });
 
 contextBridge.exposeInMainWorld('ymOaCache', {

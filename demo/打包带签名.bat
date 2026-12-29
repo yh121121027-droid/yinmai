@@ -16,5 +16,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo 打包完成。验证签名: signtool verify /pa /v dist\yinmai-0.1.0-setup.exe
+echo 打包完成。验证签名: signtool verify /pa /v dist\yinmai-0.2.1-setup.exe
 pause

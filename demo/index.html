@@ -392,6 +392,12 @@ html[data-theme="dark"] #detail .au span{color:var(--text)}
 #schemepop{border-radius:12px;border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.16)}
 html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .schitem:hover{background:var(--soft)}
+/* 看过的（点开过的）文献：灰色底纹 */
+#listview tbody tr.seen td{background:rgba(127,127,127,.16)}
+#listview tbody tr.seen:hover td{background:rgba(127,127,127,.26)!important}
+#hotlist .hot.seen{background:rgba(127,127,127,.16)}
+#qres .qi.seen{background:rgba(127,127,127,.14)}
+.lvw.seen{background:rgba(127,127,127,.12)}
 </style>
 </head>
 <body>
@@ -651,7 +657,7 @@ function renderSide(){
   const pool = poolWorks();
   const hot = pool.slice().sort((a,b)=>b.c-a.c).slice(0,30);
   $('#nhot').textContent = pool.length + ' 篇';
-  $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot" data-id="${w.i}">
+  $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot${seenCls(w.i)}" data-id="${w.i}">
       <div class="rk">${i+1}</div>
       <div><div class="tt">${esc(w.t)}</div>
       <div class="mt">${w.y||'—'} · 被引 ${fmtC(w.c)}</div></div></div>`).join('');
@@ -985,7 +991,30 @@ function updateHighlight(){
   });
 })();
 
+/* 看过标记：点开过的文献记在 localStorage（id→时间戳），列表里给这些行加灰底纹 */
+var SEEN = (function(){ try{ return JSON.parse(localStorage.getItem('ym_seen_v1') || '{}') || {}; }catch(e){ return {}; } })();
+function seenHas(id){ return !!(id && SEEN && SEEN[id]); }
+function seenCls(id){ return seenHas(id) ? ' seen' : ''; }
+function paintSeen(id){
+  try{
+    document.querySelectorAll('#listview tr[data-i="' + id + '"]').forEach(tr => tr.classList.add('seen'));
+    document.querySelectorAll('#hotlist .hot[data-id="' + id + '"]').forEach(el => el.classList.add('seen'));
+    document.querySelectorAll('#qres .qi[data-i="' + id + '"]').forEach(el => el.classList.add('seen'));
+    document.querySelectorAll('.lvw[data-i="' + id + '"]').forEach(el => el.classList.add('seen'));
+  }catch(e){}
+}
+function seenMark(id){
+  if(!id || SEEN[id]) return;
+  SEEN[id] = Date.now();
+  try{
+    const ks = Object.keys(SEEN);
+    if(ks.length > 3000){ ks.sort((a,b)=>SEEN[a]-SEEN[b]); ks.slice(0, ks.length - 3000).forEach(k => delete SEEN[k]); }
+    localStorage.setItem('ym_seen_v1', JSON.stringify(SEEN));
+  }catch(e){}
+  paintSeen(id);
+}
 function select(id){
+  try{ seenMark(id); }catch(e){}
   state.sel = id;
   try{ pdfPreviewSync(); }catch(e){ console.log('pdfPreview', e); }
   try{ const _wp = byId.get(id); if(_wp && isPaperWork(_wp) && (_wp.pdfLocal || _wp.pdf)) pdfAutoMeta(_wp); }catch(e){ console.log('pdfAutoMeta', e); }
@@ -1002,6 +1031,8 @@ function renderDetail(){
   const w = byId.get(state.sel);
   el.innerHTML = workHTML(w);
   if(w && w.a === undefined){ if(w.oa) oaFillWork(w); else if(w.ab) ensureAbsLoaded(w); }
+  try{ if(w && !w.oa && onlineMode() && /^W\d+$/.test(String(w.i || ''))) oaTopUpWork(w); }catch(e){}
+  try{ if(w && onlineMode() && /^W\d+$/.test(String(w.i || ''))) oaFillCites(w); }catch(e){}
   bindDetail();
 }
 function overviewHTML(){
@@ -1056,7 +1087,7 @@ function workHTML(w){
     ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
   </div>
   <div class="sec"><h3>参考文献 <span class="cnt">${refs.length}</span><span class="addall" data-addall="r">全加进图谱</span>${refs.filter(j=>!byId.get(j)).length ? '<span class="addall" data-oafetchall="r">全部取题录</span>' : ''}</h3>
-    <div class="reflist">${refs.map(j => refRow(j)).join('') || '<div class="notice">这篇没有参考文献数据（本地包多不含参考文献；切「联网」模式可用 OpenAlex 的参考文献表）</div>'}</div>
+    <div class="reflist">${refs.map(j => refRow(j)).join('') || ('<div class="notice">' + (onlineMode() ? '正在从 OpenAlex 取这篇的参考文献…（取不到就是 OpenAlex 里没有这篇的参考文献记录）' : '这篇没有参考文献数据（本地包多不含参考文献；切「联网」模式可用 OpenAlex 的参考文献表）') + '</div>')}</div>
   </div>
   ${(w.rt && w.rt.length) ? `<div class="sec"><h3>参考文献（原文）<span class="cnt">${w.rt.length}</span></h3>
     <div class="reflist">${w.rt.map(x => `<div class="ritem"><span class="t">${esc(x)}</span></div>`).join('')}</div></div>` : ''}
@@ -1236,7 +1267,22 @@ function aiCfg(){
   try{ const c = JSON.parse(localStorage.getItem('ym_ai_cfg') || 'null'); if(c && c.base && c.model) return c; }catch(e){}
   return Object.assign({}, AI_DEFAULT);
 }
+// 启动时：localStorage 里没配 AI 接口，就用主进程读到的 userData\ai_cfg.json 兜底（省得每次手填 Key）
+try{
+  if(window.ymAI && window.ymAI.cfgLoad){
+    window.ymAI.cfgLoad().then(f => {
+      try{ if(f && f.base && f.model && !localStorage.getItem('ym_ai_cfg')) localStorage.setItem('ym_ai_cfg', JSON.stringify(f)); }catch(e){}
+    }).catch(() => {});
+  }
+}catch(e){}
 let _aiChat = (p) => (window.ymAI && window.ymAI.chat) ? window.ymAI.chat(p) : Promise.resolve({ ok: false, error: '这个版本没带 AI 通道' });
+function aiErrHint(s){
+  const t = String(s || '');
+  if(/HTTP 402|FREE_LIMIT/i.test(t)) return '默认免费接口 pollinations 已限流（HTTP 402）——到「设置→AI 翻译接口」填自己的接口/Key（如 https://api.deepseek.com + deepseek-chat），点一下「测试」会自动保存';
+  if(/HTTP 401|Unauthorized|invalid_api_key/i.test(t)) return 'Key 不对或没填（HTTP 401）：' + t;
+  if(/请求超时/.test(t)) return '接口超时（180 秒没回）：' + t;
+  return t;
+}
 function aiDlg(){
   let d = document.getElementById('aidlg');
   if(d) d.remove();
@@ -1245,8 +1291,9 @@ function aiDlg(){
   d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:700';
   d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:20px 22px;width:460px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
     + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">AI 翻译 API（OpenAI 兼容）</div>'
-    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">已默认绑定免费接口 Pollinations（免 Key，开箱即用）。也可换任何 OpenAI 兼容接口：下面几个免费预设，或填自己的 Base URL / 模型 / Key（Key 可留空）。</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">默认的免费接口 Pollinations 现在限流（HTTP 402，翻两段就炸）。推荐填自己的接口：Base <code>https://api.deepseek.com</code> + 模型 <code>deepseek-chat</code> + 自己的 Key，点「测试」通了会自动保存。也可用下面几个免费预设。</div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
+    + '<button class="fmbtn aipre" data-b="https://api.deepseek.com" data-m="deepseek-chat">DeepSeek（推荐）</button>'
     + '<button class="fmbtn aipre" data-b="https://text.pollinations.ai/openai" data-m="openai">免费·Pollinations</button>'
     + '<button class="fmbtn aipre" data-b="https://api.siliconflow.cn/v1" data-m="Qwen/Qwen2.5-7B-Instruct">硅基流动免费模型</button>'
     + '<button class="fmbtn aipre" data-b="https://open.bigmodel.cn/api/paas/v4" data-m="glm-4-flash">智谱GLM-4-Flash</button>'
@@ -1273,14 +1320,22 @@ function aiDlg(){
   document.querySelectorAll('#aidlg .aipre').forEach(b => b.onclick = () => {
     document.getElementById('aiBase').value = b.dataset.b;
     document.getElementById('aiModel').value = b.dataset.m;
-    msg(b.dataset.b.indexOf('pollinations') >= 0 ? '免 Key 预设已填入，直接点「测试」或「保存」' : '预设已填入，去该平台领一个免费 Key 填进第三栏');
+    const bb = String(b.dataset.b || '');
+    msg(bb.indexOf('pollinations') >= 0 ? '免 Key 预设已填入，直接点「测试」或「保存」'
+      : (bb.indexOf('deepseek') >= 0 ? '已填 DeepSeek（Base https://api.deepseek.com · 模型 deepseek-chat）：把 DeepSeek 的 Key 贴进第三栏，点「测试」通了会自动保存'
+        : '预设已填入，去该平台领一个免费 Key 填进第三栏'));
   });
   document.getElementById('aiTest').onclick = async () => {
     const b0 = document.getElementById('aiBase').value.trim(), m0 = document.getElementById('aiModel').value.trim(), k0 = document.getElementById('aiKey').value.trim();
+    const vis0 = document.getElementById('aiVision').value.trim();
     if(!b0 || !m0){ msg('Base 和模型名要填'); return; }
     msg('测试中…');
     const rr = await _aiChat({ base: b0, key: k0, model: m0, messages: [{ role: 'user', content: '回复 OK 两个字母即可' }] });
-    msg((rr && rr.ok) ? ('通了：' + String(rr.text || '').trim().slice(0, 40)) : ('没通：' + ((rr && rr.error) || '未知原因')));
+    if(rr && rr.ok){
+      // 测试通过就顺手落盘，省得「测通了没点保存」→ 翻译仍走默认接口
+      try{ localStorage.setItem('ym_ai_cfg', JSON.stringify({ base: b0, model: m0, key: k0, vision: vis0 })); }catch(e){}
+      msg('通了并已保存：' + String(rr.text || '').trim().slice(0, 40));
+    } else msg('没通：' + ((rr && rr.error) || '未知原因'));
   };
   document.getElementById('aiSave').onclick = () => {
     const base0 = document.getElementById('aiBase').value.trim();
@@ -1293,14 +1348,18 @@ function aiDlg(){
     try{ toast('AI 翻译 API 已保存（' + model0 + '）'); }catch(_){}
   };
 }
+// 翻译重入锁只放内存里：以前写成 w._trBusy / w._zhBusy 挂在作品对象上，saveLibs 会把它们 JSON 进文库，
+// 一重启/一保存就永远为 1 → 再点翻译直接 return（没报错、没动静），看着就像「连上了却用不了」。
+const _zhBusySet = new Set(), _trBusySet = new Set();
 async function aiTranslate(w){
   if(!w || !w.a) return;
-  if(w._zhBusy) return;
+  const _zbk = 'zh:' + (w.i || '');
+  if(_zhBusySet.has(_zbk)) return;
   const c = aiCfg();
   if(!c.base || !c.model){ aiDlg(); return; }
   const box = document.getElementById('zhbox');
   if(box) box.textContent = '翻译中…';
-  w._zhBusy = 1;
+  _zhBusySet.add(_zbk);
   let r = null;
   try{
     r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
@@ -1314,7 +1373,7 @@ async function aiTranslate(w){
 
   } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
   }catch(e){ if(box) box.textContent = '翻译失败：' + ((e && e.message) || e); }
-  finally { w._zhBusy = 0; }
+  finally { _zhBusySet.delete(_zbk); }
 }
 function openReaderForWork(w, opt){
   if(!w) return;
@@ -1340,8 +1399,8 @@ function openReaderForWork(w, opt){
       try { await pdfFullTranslate(g0); } catch (e) { try { toast('翻译没成：' + ((e && e.message) || e)); } catch (_) {} }
       const zhOut = g0.zhpdf || (w && w.zhpdf) || '';
       if (zhOut) { try { w.zhpdf = w.zhpdf || zhOut; } catch (_) {} return { zh: zhOut }; }
-      const tm = ((document.getElementById('transmsg') || {}).textContent || '').replace(/^全文翻译 \d+ \/ \d+ …$/, '').trim();
-      throw new Error(tm || '翻译没成（看看设置→AI 翻译接口是否可用）');
+      const tm = ((document.getElementById('transmsg') || {}).textContent || '').replace(/^全文翻译 \d+ \/ \d+ …$/, '').replace(/^全文翻译没成：/, '').trim();
+      throw new Error(window._trErr || tm || '翻译没成（看看设置→AI 翻译接口是否可用）');
     },
   });
 }
@@ -1489,8 +1548,10 @@ async function pdfFullTranslate(w){
     if(box) box.innerHTML = esc(t) + (typeof pct === 'number' ? _bar(pct) : '');
   };
   if(!w || !(w.pdfLocal || w.pdf)) return;
-  if(w._trBusy) return;
-  w._trBusy = 1;
+  const _tbk = 'tr:' + (w.i || '');
+  if(_trBusySet.has(_tbk)) return;
+  _trBusySet.add(_tbk);
+  window._trErr = '';
   try{
     say('读取全文…', 3);
     const u8 = await pdfBytesFor(w);
@@ -1561,8 +1622,13 @@ async function pdfFullTranslate(w){
       try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
     } else say('没存成：' + ((r2 && r2.error) || '未知原因'));
     window._trProg = { label: '完成', pct: 100, at: Date.now(), done: true };
-  }catch(e){ window._trProg = { label: '', pct: null, at: Date.now(), done: true }; say('全文翻译没成：' + ((e && e.message) || e)); }
-  finally { try { w._trBusy = 0; } catch(_) {} }
+  }catch(e){
+    const _m = aiErrHint((e && e.message) || e);
+    window._trErr = _m;
+    window._trProg = { label: '', pct: null, at: Date.now(), done: true };
+    say('全文翻译没成：' + _m);
+  }
+  finally { _trBusySet.delete(_tbk); }
 }
 function oaPdfName(w){
   const a0 = (w.au && w.au[0] && w.au[0][1]) || '';
@@ -1708,7 +1774,7 @@ qel.addEventListener('input', () => {
   }
   const hits = searchHits(v);
   qres.innerHTML = hits.length ? hits.map(w =>
-      `<div class="qi" data-i="${w.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)} · 相似 ${Math.round((w._sc||0)*100)}%${w.doi ? ' · ' + esc(w.doi) : ''}</span></div>`).join('')
+      `<div class="qi${seenCls(w.i)}" data-i="${w.i}"><b>${esc(w.t)}</b><span>${w.y||''} · 被引 ${fmtC(w.c)} · 相似 ${Math.round((w._sc||0)*100)}%${w.doi ? ' · ' + esc(w.doi) : ''}</span></div>`).join('')
     : '<div class="qi"><span>没有匹配</span></div>';
   qres.style.display='block';
   qres.querySelectorAll('.qi[data-i]').forEach(el => el.onclick = () => {
@@ -1750,7 +1816,7 @@ function renderList(){
   $('#listview').innerHTML = auBar + `<table>
     <colgroup><col style="width:46%"><col style="width:9%"><col style="width:11%"><col style="width:16%"><col style="width:18%"></colgroup>
     <thead><tr><th>标题</th><th>年份</th><th>被引</th><th>作者</th><th>来源</th></tr></thead>
-    <tbody>${rows.slice(0,400).map(w=>`<tr data-i="${w.i}">
+    <tbody>${rows.slice(0,400).map(w=>`<tr data-i="${w.i}" class="${seenHas(w.i) ? 'seen' : ''}">
       <td title="${esc(w.t)}">${esc(w.t)}</td><td>${w.y||''}</td><td>${fmtC(w.c)}</td>
       <td title="${esc((w.au||[]).map(a=>a[1]).join(', '))}">${esc(((w.au||[])[0]||['',''])[1])}</td>
       <td title="${esc(w.v)}">${esc(w.v)}</td></tr>`).join('')}</tbody></table>`;
@@ -3097,6 +3163,47 @@ function oaFillWork(w){
   }).catch(e => { w.a = ''; console.log('oaFill', e.message); });
   return _oaFillP[w.i];
 }
+/* 本地包（data.js）里的记录：摘要空、参考文献只截到十几条。
+   联网模式下点开这种作品时，去 OpenAlex 拉一次完整记录，把被截断的参考文献/摘要/被引数补回来。 */
+const _oaTopUpP = {};
+function oaTopUpWork(w){
+  if(!w || !onlineMode() || !/^W\d+$/.test(String(w.i || ''))) return;
+  if(_oaTopUpP[w.i]) return _oaTopUpP[w.i];
+  _oaTopUpP[w.i] = oaGet('/works/' + w.i).then(o => {
+    const w2 = oaToW(o);
+    let ch = false;
+    if((w2.r || []).length > (w.r || []).length){ w.r = w2.r; ch = true; }
+    if((w2.s || []).length > (w.s || []).length){ w.s = w2.s; ch = true; }
+    if(!w.a && w2.a){ w.a = w2.a; ch = true; }
+    if(!w.zh && !w.zhpdf) { /* 不动译文 */ }
+    if(w2.c && w2.c !== w.c){ w.c = w2.c; ch = true; }
+    if(w2.pdf && !w.pdf){ w.pdf = w2.pdf; ch = true; }
+    if(w2.doi && !w.doi){ w.doi = w2.doi; ch = true; }
+    if(w2.v && !w.v){ w.v = w2.v; ch = true; }
+    if(!w.oa){ w.oa = 1; ch = true; }
+    if(ch){ try{ oaCachePut(w); }catch(e){} if(state.sel === w.i) renderDetail(); }
+    try{ oaFillCites(w); }catch(e){}
+    return ch;
+  }).catch(e => { console.log('oaTopUp', (e && e.message) || e); delete _oaTopUpP[w.i]; });
+  return _oaTopUpP[w.i];
+}
+/* 被引（施引文献）：联网时若这篇的 ce 是空的，取一次 OpenAlex 的被引列表（按被引降序前 25 条） */
+const _oaCitesP = {};
+function oaFillCites(w){
+  if(!w || !onlineMode() || !/^W\d+$/.test(String(w.i || ''))) return;
+  if((w.ce || []).length) return;
+  if(_oaCitesP[w.i]) return _oaCitesP[w.i];
+  _oaCitesP[w.i] = oaGet('/works?filter=' + encodeURIComponent('cites:' + w.i) + '&select=id&per-page=25&sort=cited_by_count:desc')
+    .then(j => {
+      const ids = (j.results || []).map(x => String(x.id || '').replace('https://openalex.org/', '')).filter(Boolean);
+      if(!ids.length){ return 0; }
+      w.ce = ids;
+      try{ oaCachePut(w); }catch(e){}
+      if(state.sel === w.i) renderDetail();
+      return ids.length;
+    }).catch(e => { delete _oaCitesP[w.i]; console.log('oaCites', (e && e.message) || e); });
+  return _oaCitesP[w.i];
+}
 function fvSyncOnlineBtn(){
   const on = onlineMode();
   ['fomode', 'lv_mode'].forEach(id => {
@@ -3445,7 +3552,7 @@ function showUpdatePrompt(r){
     + '<div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;flex-wrap:wrap">'
     + '<button id="updLater" class="fmbtn">稍后再说</button>'
     + '<button id="updPage" class="fmbtn">打开发布页</button>'
-    + '<button id="updGo" class="fmbtn" style="background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700">立即下载并安装</button>'
+    + '<button id="updGo" class="fmbtn" style="background:var(--accent);color:var(--afg,#fff);border-color:var(--accent);font-weight:700">立即下载并安装</button>'
     + '</div></div>';
   document.body.appendChild(d);
   d.onclick = e => { if(e.target === d) d.remove(); };
@@ -3754,6 +3861,12 @@ const LIB_KEY_OLD = 'ym_libs_v1', LIB_KEY_PRE = 'ym_libs_v2:';
 let LIBS = [];
 let libSel = null;
 function libKey(){ const em = (state.user && (state.user.primary || state.user.email)) || 'anon'; return LIB_KEY_PRE + em; }
+// 清掉文库里不该落盘的临时字段（下划线开头的，比如老版本留下的 _trBusy/_zhBusy）——否则存一次就永远是 1
+function _stripTransientLibs(){
+  try{
+    (LIBS || []).forEach(L => (L.works || []).forEach(w => { Object.keys(w).forEach(k => { if(k && k.charAt(0) === '_') delete w[k]; }); }));
+  }catch(e){}
+}
 function loadLibs(){
   let arr = null;
   try{
@@ -3768,11 +3881,13 @@ function loadLibs(){
     try{ const old = JSON.parse(localStorage.getItem(LIB_KEY_OLD) || '[]'); if(Array.isArray(old) && old.length) arr = old; }catch(e){}
   }
   LIBS = Array.isArray(arr) ? arr : [];
+  _stripTransientLibs();
   if(!libSel || !LIBS.some(x => x.id === libSel)) libSel = LIBS.length ? LIBS[0].id : null;
 }
 loadLibs();
 function saveLibs(){
   try{
+    _stripTransientLibs();
     const js = JSON.stringify(LIBS);
     if(window.ymAuth && window.ymAuth.seal){
       const enc = window.ymAuth.seal(js);
@@ -3837,7 +3952,7 @@ function renderLibMain(){
   document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
   const box = document.getElementById('lvworks');
   box.innerHTML = L.works.length ? L.works.map(w =>
-      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + (w.zhpdf ? ' · <span style="color:#1F6FD0">译文✓</span>' : '') + '</div></div><button class="lvdelw" data-zhview="' + w.i + '" title="查看译文（没有就现场翻译）">看译文</button><button class="lvdelw" data-read="' + w.i + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+      '<div class="lvw' + seenCls(w.i) + '" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + (w.zhpdf ? ' · <span style="color:#1F6FD0">译文✓</span>' : '') + '</div></div><button class="lvdelw" data-zhview="' + w.i + '" title="查看译文（没有就现场翻译）">看译文</button><button class="lvdelw" data-read="' + w.i + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
   box.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.read); if(w0) openReaderForWork(w0); });

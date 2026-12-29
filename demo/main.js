@@ -301,6 +301,15 @@ ipcMain.handle('file:fetchbytes', async (_e, url) => {
 });
 
 // ---------- AI 翻译（OpenAI 兼容 /chat/completions） ----------
+// 本机配置文件兜底：userData\ai_cfg.json（{base,model,key,vision}），渲染层 localStorage 没配时用它
+ipcMain.handle('ai:cfgload', async () => {
+  try {
+    const fp = path.join(app.getPath('userData'), 'ai_cfg.json');
+    if (!fs.existsSync(fp)) return null;
+    const j = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    return (j && j.base && j.model) ? j : null;
+  } catch (e) { return null; }
+});
 ipcMain.handle('ai:chat', async (_e, payload) => {
   try {
     const p = payload || {};
@@ -474,6 +483,7 @@ ipcMain.handle('app:update', async () => {
   }
 });
 // 下载更新安装包到 下载\引脉更新\，然后启动安装器
+// 更新包下载：直连 GitHub release-assets 在某些网络是 0 字节/卡死 → 失败或 25 秒没新数据就换镜像源重试
 ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
   try {
     const q = payload || {};
@@ -483,48 +493,72 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
     fs.mkdirSync(dir, { recursive: true });
     const fn = String(q.name || 'yinmai-setup.exe').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 80) || 'yinmai-setup.exe';
     const fp = path.join(dir, fn);
-    const r = await _fetchT(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 900000);
-    if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
-    const total = Number(r.headers.get('content-length') || 0) || Number(q.size || 0) || 0;
-    const h = crypto.createHash('sha256');
-    let buf;
-    if (r.body && typeof r.body.getReader === 'function') {
-      const reader = r.body.getReader();
-      const chunks = []; let got = 0, last = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value && value.length) {
-          got += value.length; chunks.push(Buffer.from(value)); h.update(value);
-          if (got > 600 * 1024 * 1024) { try { await reader.cancel(); } catch (e) {} return { ok: false, error: '更新包太大（>600MB）' }; }
-          const now = Date.now();
-          if (now - last > 250) { last = now; try { _e.sender.send('app:updateProgress', { got, total }); } catch (e) {} }
+    const MIRRORS = ['https://gh-proxy.com/', 'https://ghproxy.net/'];
+    const srcs = [u].concat(MIRRORS.map(m => m + u));
+    let lastErr = '下载失败';
+    let ok = null;
+    for (let si = 0; si < srcs.length && !ok; si++) {
+      const src = srcs[si];
+      const ac = new AbortController();
+      let timer = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 25000);
+      try {
+        const r = await net.fetch(src, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: ac.signal });
+        if (!r.ok) { lastErr = 'HTTP ' + r.status; clearTimeout(timer); continue; }
+        const total = Number(r.headers.get('content-length') || 0) || Number(q.size || 0) || 0;
+        const h = crypto.createHash('sha256');
+        let got = 0, last = 0;
+        let buf = null;
+        if (r.body && typeof r.body.getReader === 'function') {
+          const reader = r.body.getReader();
+          const chunks = [];
+          let over = false;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.length) {
+              clearTimeout(timer); timer = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 25000);
+              got += value.length; chunks.push(Buffer.from(value)); h.update(value);
+              if (got > 600 * 1024 * 1024) { try { await reader.cancel(); } catch (e) {} lastErr = '更新包太大（>600MB）'; over = true; break; }
+              const now = Date.now();
+              if (now - last > 250) { last = now; try { _e.sender.send('app:updateProgress', { got, total, src: si }); } catch (e) {} }
+            }
+          }
+          clearTimeout(timer);
+          if (!over) buf = Buffer.concat(chunks);
+        } else {
+          buf = Buffer.from(await r.arrayBuffer());
+          clearTimeout(timer);
         }
+        if (!buf) continue;
+        if (buf.length < 1024 * 1024) { lastErr = '文件不对（' + buf.length + ' 字节）'; continue; }
+        if (buf.length > 600 * 1024 * 1024) { lastErr = '更新包太大（>600MB）'; continue; }
+        if (buf.slice(0, 2).toString() !== 'MZ') { lastErr = '不是 Windows 安装包'; continue; }
+        try { _e.sender.send('app:updateProgress', { got: buf.length, total: total || buf.length, done: true }); } catch (e) {}
+        ok = { buf, sha: h.digest('hex'), total, src: si };
+      } catch (e) {
+        clearTimeout(timer);
+        lastErr = (e && e.name === 'AbortError') ? ('源 ' + si + ' 卡住（25 秒没新数据）') : String((e && e.message) || e);
+        try { _e.sender.send('app:updateProgress', { got: 0, total: 0, retry: si + 1 }); } catch (e2) {}
       }
-      try { _e.sender.send('app:updateProgress', { got, total, done: true }); } catch (e) {}
-      buf = Buffer.concat(chunks);
-    } else {
-      buf = Buffer.from(await r.arrayBuffer());
     }
-    if (buf.length < 1024 * 1024) return { ok: false, error: '文件不对（' + buf.length + ' 字节）' };
-    if (buf.length > 600 * 1024 * 1024) return { ok: false, error: '更新包太大（>600MB）' };
-    if (buf.slice(0, 2).toString() !== 'MZ') return { ok: false, error: '不是 Windows 安装包' };
-    // SHA-256：同目录同名 .sha256（有就强制校验，没有就标 unverified）
+    if (!ok) return { ok: false, error: lastErr || '下载失败' };
+    // SHA-256：同目录同名 .sha256（有就强制校验，没有就标 unverified）—— 直连取不到也走镜像
     let verified = false;
-    try {
-      const sr = await _fetchT(u + '.sha256', { headers: { 'User-Agent': 'Mozilla/5.0' } }, 20000);
-      if (sr.ok) {
+    for (let si = 0; si < srcs.length; si++) {
+      try {
+        const sr = await _fetchT(srcs[si] + '.sha256', { headers: { 'User-Agent': 'Mozilla/5.0' } }, 20000);
+        if (!sr.ok) continue;
         const txt = String(await sr.text());
         const m = txt.match(/([0-9a-fA-F]{64})/);
         if (m) {
-          const got = h.digest('hex');
-          if (got !== m[1].toLowerCase()) return { ok: false, error: 'SHA-256 不匹配，安装包可能被篡改（已丢弃）' };
+          if (ok.sha !== m[1].toLowerCase()) return { ok: false, error: 'SHA-256 不匹配，安装包可能被篡改（已丢弃）' };
           verified = true;
+          break;
         }
-      }
-    } catch (e) {}
-    fs.writeFileSync(fp, buf);
-    return { ok: true, path: fp, bytes: buf.length, verified, total };
+      } catch (e) {}
+    }
+    fs.writeFileSync(fp, ok.buf);
+    return { ok: true, path: fp, bytes: ok.buf.length, verified, total: ok.total, viaMirror: ok.src > 0 };
   } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '下载超时' : String((e && e.message) || e) }; }
 });
 ipcMain.handle('app:runInstaller', async (_e, p) => {

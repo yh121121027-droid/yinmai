@@ -1,5 +1,36 @@
 # 更新日志
 
+## v0.2.4（2026-12-29，已发 GitHub Release v0.2.4）
+
+- 修「联网了参考文献还是没有/不全」：本地包 data.js 里 3400 篇的 r（参考文献）本身就是截断的（868 篇为 0、454 篇只有 1 条），而 renderDetail 只有 w.a === undefined 才去联网（oaFillWork），本地记录 a 是空字符串 → 联网分支根本不进，参考文献永远停在本地那份。
+- 新：oaTopUpWork(w) —— 联网模式下点开本地来的作品（无 w.oa），拉一次 /works/{id} 全记录，把被截断的 r 补全，并补摘要、被引数、pdf、doi、期刊名、related_works（同一条 w.i 只取一次，结果进 oaCache）。
+- 新：oaFillCites(w) —— 被引（施引文献）为空时取一次 OpenAlex cites:{id} 列表（按被引降序前 25 条），面板「被引」才不是永远 0。
+- 实测：本地 W2171407480 r 0→25、摘要 0→678 字；W2002647629 被引 0→25。
+- 改：更新包下载加镜像兜底（app:downloadUpdate）—— 直连 GitHub release-assets 0 字节/卡死时（25 秒无新数据自动掐断）依次换 gh-proxy.com、ghproxy.net；SHA-256 校验同样走镜像取 .sha256；仍强制比对哈希。
+- 修：参考文献为空时的提示文案区分联网/本地（联网显示“正在从 OpenAlex 取这篇的参考文献…”）。
+
+## v0.2.3（2026-12-29，已发 GitHub Release v0.2.3）
+
+- 修「AI 连上了却翻译不了」的真凶：全文翻译的重入锁写成了作品对象上的 `w._trBusy`（摘要翻译是 `w._zhBusy`），saveLibs 把整个 LIBS 做 JSON.stringify，这个 1 被一起落进文库；下次点翻译第一句 `if(w._trBusy) return;` 就退出——没报错、没进度条、一动不动。
+- 改：重入锁改成纯内存 Set（_trBusySet / _zhBusySet，按 w.i 记），finally 里删，不再写回作品对象。
+- 加：_stripTransientLibs()，loadLibs / saveLibs 前后清掉作品上所有 `_` 开头的临时字段，老数据里的 `_trBusy:1` 重启自动消失。
+- 实测：同一篇《A New Approach to Make Collapsed Cross Section…》（4 页，782/4484/4205/4537 字）修复前 1 ms 空返，修复后 29.7 秒整篇译完、写出译文 PDF。
+- 新：看过的文献加灰色底纹——点开过的作品在「列表」表格行、左侧热门榜、搜索下拉、我的文库条目里都会带一层灰底（id→时间戳存 localStorage `ym_seen_v1`，最多留 3000 条）；列表加载时直接按已看状态铺底。
+
+## v0.2.2（2026-12-29，已发 GitHub Release v0.2.2）
+
+- 设置→AI 翻译接口：预设按钮新增「DeepSeek（推荐）」——一点就填好 Base https://api.deepseek.com + 模型 deepseek-chat，只差贴自己的 Key；点「测试」通了自动保存。
+- 预设提示文案：点了哪个预设说明要干什么（DeepSeek 贴 Key / pollinations 免 Key 直接测）。
+
+## v0.2.1（2026-12-29，已发 GitHub Release v0.2.1）
+
+- 根因①：默认免费接口 pollinations 现在硬限流 —— 实测每 45 秒只让 1 条（第 3 条直接 HTTP 402 FREE_LIMIT，Retry after 39s）。设置里点一次「测试」刚好挤进额度所以显示「通了」，整篇十几段连着发就必挂。
+- 根因②：AI 接口设置没落盘（localStorage 里没有 ym_ai_cfg），翻译仍按默认接口走；测试通过后必须再点「保存」才会写。
+- 根因③：阅读器把真实报错吞成兜底句「翻译没成（看看设置→AI 翻译接口是否可用）」，看不到到底是 402 还是 401。
+- 修：设置里「测试」通过即自动保存；报错带真实原因（402 限流 / 401 Key 不对 / 超时 各给中文指引）；对话框说明改为提示 Pollinations 已限流、推荐 DeepSeek。
+- 新：userData\ai_cfg.json 兜底配置（主进程 ai:cfgload → 渲染层启动时读，localStorage 没配就用它），省得每次手填 Key。
+- 实测 DeepSeek：2800 字符段落翻译 1.7 秒出中文，一整篇几十段也只要一两分钟。
+
 ## v0.2.0（2026-12-29 晚）
 
 ### 修复：全文翻译（Pollinations 免费额度）
