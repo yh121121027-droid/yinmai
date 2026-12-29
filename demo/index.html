@@ -2701,22 +2701,61 @@ function drawFieldMap(){
   items.sort((a,b)=>b.R - a.R);
   const cx = W/2, cy = H/2 + 14;
   const placed = [];
+  const _lbOf = (x, y, it) => { const lw = _tw(it.nm || '', it.fs || 12.5) + 10; return { x: x - lw / 2, y: y + it.r + 3, w: lw, h: 28 }; };
+  const _boxHit = (a, b) => (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y);
+  const _circHit = (cx0, cy0, r0, cx1, cy1, r1) => Math.hypot(cx1 - cx0, cy1 - cy0) <= r0 + r1;
+  const _circBox = (cx0, cy0, r0, b) => {
+    const nx = Math.max(b.x, Math.min(cx0, b.x + b.w)), ny = Math.max(b.y, Math.min(cy0, b.y + b.h));
+    return Math.hypot(cx0 - nx, cy0 - ny) <= r0;
+  };
+  const _freeAt = (x, y, it, pad) => {
+    if (x - it.R < 8 || x + it.R > W - 8 || y - it.R < 52 || y + it.r + 36 > H - 6) return false;
+    const lb = _lbOf(x, y, it);
+    for (const p of placed){
+      if (_circHit(x, y, it.r + pad, p.x, p.y, p.r)) return false;
+      const plb = p._lb || _lbOf(p.x, p.y, p);
+      if (_boxHit(lb, plb)) return false;
+      if (_circBox(x, y, it.r + pad, plb)) return false;
+      if (_circBox(p.x, p.y, p.r + pad, lb)) return false;
+    }
+    return true;
+  };
+  let _mi = 0;
   for(const it of items){
     let ok = false;
-    for(let k=0;k<12000;k++){
-      const ang = k*0.33, rad = 8 + k*0.8;
-      const x = cx + Math.cos(ang)*rad*1.5, y = cy + Math.sin(ang)*rad*0.92;
-      if(x - it.R < 8 || x + it.R > W - 8 || y - it.R < 48 || y + it.R > H - 8) continue;
-      if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + 4)){ it.x = x; it.y = y; placed.push(it); ok = true; break; }
-    }
-    if(!ok){
-      for(let k=0;k<6000 && !ok;k++){
-        const x = 10 + Math.random() * (W - 20), y = 50 + Math.random() * (H - 60);
-        if(placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + 4)){ it.x = x; it.y = y; placed.push(it); ok = true; }
+    const _miNow = _mi++;
+    // 前 6 个最大的球从中心往外放；其余球从画布外圈往里放 → 整张画布铺开、不留大空白
+    const Xmax = Math.max(40, W / 2 - 24), Ymax = Math.max(30, H / 2 - 46);
+    const fromOuter = _miNow >= 6;
+    for(let ri = 0; ri < 64 && !ok; ri++){
+      const ring = fromOuter ? (64 - ri) : (ri + 1);
+      const t = ring / 64;
+      const steps = 8 + ring * 7;
+      for(let a = 0; a < steps && !ok; a++){
+        const ang = a * (Math.PI * 2 / steps) + ring * 0.37;
+        const x = cx + Math.cos(ang) * t * Xmax, y = cy + Math.sin(ang) * t * Ymax;
+        if(_freeAt(x, y, it, 14)){ it.x = x; it.y = y; it._lb = _lbOf(x, y, it); placed.push(it); ok = true; }
       }
     }
-  }
-  const PAL = curScheme().pal;
+    if(!ok){
+      for(let k=0;k<4000 && !ok;k++){
+        const x = 20 + Math.random() * (W - 40), y = 60 + Math.random() * (H - 110);
+        if(_freeAt(x, y, it, 8)){ it.x = x; it.y = y; it._lb = _lbOf(x, y, it); placed.push(it); ok = true; break; }
+      }
+    }
+    if(!ok){ // 实在挤不下：放个重叠最小的位置（不丢球）
+      let bestX = cx, bestY = cy, bestScore = -1;
+      for(let k=0;k<1200;k++){
+        const ang = k*0.5, rad = 10 + k*1.3;
+        const x = cx + Math.cos(ang)*rad*1.58, y = cy + Math.sin(ang)*rad*0.86;
+        if(x - it.R < 8 || x + it.R > W - 8 || y - it.R < 52 || y + it.r + 36 > H - 6) continue;
+        let mn = 1e9;
+        for(const p of placed) mn = Math.min(mn, Math.hypot(p.x - x, p.y - y) - p.R - it.R);
+        if(mn > bestScore){ bestScore = mn; bestX = x; bestY = y; }
+      }
+      it.x = bestX; it.y = bestY; it._lb = _lbOf(bestX, bestY, it); placed.push(it);
+    }
+  }  const PAL = curScheme().pal;
   const defs = ns('defs');
   PAL.forEach((col, i) => {
     const rg = ns('radialGradient');
@@ -2765,7 +2804,7 @@ function drawFieldMap(){
     const xplaced = [];
     const occ = placed.map(p => {
       const lw = _tw(p.nm || '', p.fs || 12) + 10;
-      return { cx: p.x, cy: p.y, R: p.R, lb: { x: p.x - lw / 2, y: p.y + p.r + 2, w: lw, h: 30 } };
+      return { cx: p.x, cy: p.y, R: p.R, lb: p._lb || { x: p.x - lw / 2, y: p.y + p.r + 2, w: lw, h: 30 } };
     });
     const hitAny = (x, y, r, lb) => {
       const inter = (a, b) => (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y);
@@ -2837,9 +2876,9 @@ function drawFieldMap(){
         L.el = ln;
         lg.appendChild(ln);
       });
+      svgMap.insertBefore(lg, xg);
       window._fmXLinkGroup = lg; window._fmXLinkData = xlinks;
       try { _fmRedrawXLinks(); } catch (e) {}
-      svgMap.insertBefore(lg, xg);
     }
   }
   function _fmRedrawXLinks(){
