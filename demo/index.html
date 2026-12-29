@@ -277,6 +277,23 @@ html[data-theme="dark"] .edge{stroke:#4a586e}
 html[data-theme="dark"] .edge.cit{stroke:#c98a2e}
 html[data-theme="dark"] .lvitem.on{background:var(--soft)}
 
+/* ===== 微信风格设置页 ===== */
+#setpage{position:fixed;inset:0;z-index:690;background:var(--bg);display:none;flex-direction:column}
+#setpage .sph{height:54px;flex:0 0 54px;display:flex;align-items:center;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+#setpage .sph b{flex:1;text-align:center;font-size:15px;font-weight:600}
+#setpage .sback{background:none;border:0;font-size:24px;line-height:1;cursor:pointer;color:var(--text);width:32px;height:32px}
+#setpage .spb{flex:1;overflow:auto;padding-bottom:30px}
+#setpage .sgrp{font-family:var(--mono);font-size:11px;letter-spacing:.05em;color:var(--muted);padding:16px 18px 6px}
+#setpage .srow{display:flex;align-items:center;gap:8px;padding:13px 18px;background:var(--panel);border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;color:var(--text)}
+#setpage .srow:active{background:var(--soft)}
+#setpage .srow .sr{margin-left:auto;color:var(--muted);font-size:12.5px;font-family:var(--mono)}
+#setpage .srow .sch{color:var(--faint);font-size:16px;margin-left:4px}
+#setpage .srow.sbig{justify-content:center;color:var(--accent2,#e05252)}
+#setpage .sw{display:inline-block;width:36px;height:20px;border-radius:99px;background:var(--line);position:relative;vertical-align:middle}
+#setpage .sw.on{background:#07c160}
+#setpage .sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+#setpage .sw.on:after{left:18px}
+
 /* ===== Hermes 风格（Fumadocs 中性黑白 + Inter/等宽） ===== */
 /* 顶栏（原网易云深色顶栏规则随后生效，这里强制改回中性并保证字色随主题） */
 #topbar{background:var(--panel)!important;border-bottom:1px solid var(--line)!important;color:var(--text)!important}
@@ -390,8 +407,7 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
       <button data-v="graph" class="on">图谱</button>
       <button data-v="list">列表</button>
     </nav>
-    <button class="themebtn tbtn">配色·白</button>
-    <button class="schemebtn tbtn">色系</button>
+    <button id="openset" class="tbtn">⚙ 设置</button>
     <button id="tofields" class="tbtn">领域地图</button>
     <button id="btnlib" class="tbtn">我的文库</button>
   </header>
@@ -434,16 +450,12 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
     <h2>我的文库</h2>
     <span class="tip">个人知识图谱：在大图谱里挑文章加入，或导入 PDF / ZIP 自动识别摘要·作者·参考文献</span>
     <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
-      <button id="lv_mode" class="fmbtn" title="联网(OpenAlex 全库) / 本地 40 万篇">本地</button>
-      <button id="lv_key" class="fmbtn" title="OpenAlex API Key">Key</button>
-      <button id="lv_aicfg" class="fmbtn" title="AI 翻译 API（OpenAI 兼容）">AI</button>
-      <button id="lv_upd" class="fmbtn" title="检查更新">更新</button>
-      <button class="fmbtn themebtn">配色·白</button>
-      <button class="fmbtn schemebtn">色系</button>
       <button id="lvbackup" class="fmbtn" title="导出全部文库为 JSON 备份">备份</button>
       <button id="lvrestore" class="fmbtn" title="从备份 JSON 恢复文库">恢复</button>
       <input type="file" id="lvrestoref" accept=".json,application/json" style="display:none"/>
-      <button id="lvclose" class="fmbtn">返回</button>
+      <button id="lv_mode" class="fmbtn" title="联网(OpenAlex 全库) / 本地 40 万篇">本地</button>
+      <button id="lvuser" class="fmbtn" title="账号与设置">👤</button>
+      <button id="lvclose" class="fmbtn" title="返回上一步">←</button>
     </span>
   </div>
   <div id="lvbody">
@@ -528,21 +540,10 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
       <button id="fmode_field" class="fmbtn on">按领域</button>
       <button id="fmode_journal" class="fmbtn">按期刊</button>
       <input id="fjsearch" placeholder="搜期刊名…" style="display:none"/>
-      <button id="fvback" class="fmbtn" style="display:none">← 返回领域</button>
-      <button id="btnlib2" class="fmbtn">我的文库</button>
+      <button id="fvback" class="fmbtn" style="display:none" title="返回上一步">←</button>
       <button id="fomode" class="fmbtn" title="联网(OpenAlex 全库) / 本地 40 万篇">本地</button>
-      <button id="fvkey" class="fmbtn" title="OpenAlex API Key">Key</button>
-      <button id="fvaicfg" class="fmbtn" title="AI 翻译 API（OpenAI 兼容）">AI</button>
-      <button id="fvupd" class="fmbtn" title="检查更新">更新</button>
-      <button class="fmbtn themebtn">配色·白</button>
-      <button class="fmbtn schemebtn">色系</button>
-      <button id="fvuser" class="fmbtn" title="点击打开个人资料 / 绑定账号" style="border-color:transparent;background:transparent">未登录</button>
-      <button id="btnprofile" class="fmbtn" title="个人资料 / 绑定账号">资料</button>
-      <button id="btncard" class="fmbtn" title="学术名片（类似 ORCID 公开页）">名片</button>
-      <button id="btnpw" class="fmbtn" title="修改本机账号密码">改密码</button>
-      <button id="btnprofile2" class="fmbtn" title="个人资料 / 绑定账号">资料</button>
-      <button id="btncard2" class="fmbtn" title="学术名片（类似 ORCID 公开页）">名片</button>
-      <button id="btnlogout" class="fmbtn">退出</button>
+      <button id="btnlib2" class="fmbtn">我的文库</button>
+      <button id="fvuser" class="fmbtn" title="账号与设置">👤 未登录</button>
     </span>
   </div>
   <svg id="fmapsvg"></svg>
@@ -1665,8 +1666,8 @@ function refreshUserChip(){
   if(!el) return;
   if(!u){ el.textContent = '未登录'; return; }
   const p = profOf(u.uid) || {};
-  el.textContent = '👤 ' + (p.name || u.name || '未登录');
-  el.title = '点击打开个人资料 / 绑定账号';
+  el.textContent = '👤 ' + (p.name || u.name || '未登录') + ' ▾';
+  el.title = '账号与设置';
 }
 
 function signIn(user){
@@ -1682,7 +1683,7 @@ function signIn(user){
   if(!p.done){ setTimeout(() => { try{ openOnboard(); }catch(e){} }, 400); }
 }
 function signOut(){ localStorage.removeItem(SES_KEY); state.user = null; refreshUserChip(); try{ loadLibs(); }catch(e){} showLogin(); }
-document.getElementById('btnlogout').onclick = () => signOut();
+
 (function restoreSession(){
   try{ const s = JSON.parse(localStorage.getItem(SES_KEY) || 'null');
     if(s && s.email){
@@ -1726,7 +1727,7 @@ function pwDlg(){
     }catch(e){ msg('出错：' + ((e && e.message) || e)); }
   };
 }
-document.getElementById('btnpw').onclick = pwDlg;
+
 
 /* ==================== 个人资料 & 账号绑定 ==================== */
 function _profColor(uid){ const cs = ['#5E9BDD','#3FB6A8','#F0A148','#8A7BE8','#D06A8A','#6C9E5A','#B08B4F','#3F86D2']; let h = 0; for(let i = 0; i < String(uid).length; i++) h = (h * 31 + String(uid).charCodeAt(i)) >>> 0; return cs[h % cs.length]; }
@@ -2226,11 +2227,7 @@ function openDm(by){
   };
 }
 // 资料对话框里加「关注 / 私信记录」入口
-document.getElementById('btnprofile').onclick = () => openProfileDlg(false);
-document.getElementById('btncard').onclick = () => openCard();
-document.getElementById('btncard2').onclick = () => openCard();
-document.getElementById('btnprofile2').onclick = () => openProfileDlg(false);
-document.getElementById('fvuser').onclick = () => openProfileDlg(false);
+
 
 let _loginMode = '', _loginReg = false;
 (async () => {
@@ -2866,6 +2863,114 @@ function oaKeyDlg(){
     }catch(e){ msg('请求失败：' + e.message); }
   };
 }
+let _myMenu = null;
+function myMenuClose(){ if(_myMenu){ try{ _myMenu.remove(); }catch(e){} _myMenu = null; } }
+function openMyMenu(){
+  if(_myMenu){ myMenuClose(); return; }
+  const on = onlineMode();
+  const dark = curTheme() === 'dark';
+  const d = document.createElement('div'); d.id = 'mymenu';
+  d.style.cssText = 'position:fixed;right:18px;top:58px;z-index:120;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.18);min-width:236px;max-width:90vw;display:flex;flex-direction:column;gap:2px;font-size:13px';
+  const head = (t) => { const h = document.createElement('div'); h.style.cssText = 'font-family:var(--mono);font-size:10.5px;color:var(--muted);padding:6px 8px 2px;letter-spacing:.05em'; h.textContent = t; d.appendChild(h); };
+  const item = (label, hint, fn) => {
+    const b = document.createElement('button'); b.className = 'fmbtn';
+    b.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border-color:transparent;background:transparent;padding:7px 9px;font-size:13px';
+    b.innerHTML = '<span>' + label + '</span>' + (hint ? '<span style="color:var(--muted);font-family:var(--mono);font-size:11px">' + hint + '</span>' : '');
+    b.onclick = () => { myMenuClose(); try{ fn(); }catch(e){ try{ toast(String((e && e.message) || e)); }catch(_){} } };
+    d.appendChild(b);
+  };
+  head('账号');
+  item('个人资料', '', () => openProfileDlg(false));
+  item('学术名片', '', () => openCard());
+  item('设置', '', () => settingsOpen());
+  item('退出登录', '', () => signOut());
+  document.body.appendChild(d);
+  _myMenu = d;
+  setTimeout(() => {
+    const h = ev => { if(!d.isConnected){ document.removeEventListener('click', h); return; }
+      const t = ev.target;
+      if(!d.contains(t) && !(t && t.closest && t.closest('#fvuser,#lvuser'))){ myMenuClose(); document.removeEventListener('click', h); } };
+    document.addEventListener('click', h);
+  }, 0);
+}
+/* ==================== 设置（微信风格：分组列表 + 二级页） ==================== */
+let _setStack = [];
+function settingsClose(){ const d = document.getElementById('setpage'); if(d) d.style.display = 'none'; }
+function settingsOpen(){ settingsOpenAt('main'); }
+function settingsOpenAt(p){
+  let d = document.getElementById('setpage');
+  if(!d){ d = document.createElement('div'); d.id = 'setpage'; document.body.appendChild(d); }
+  d.style.display = 'flex';
+  _setStack = [p];
+  settingsRender();
+}
+function settingsRender(){
+  const d = document.getElementById('setpage'); if(!d) return;
+  const cur = _setStack[_setStack.length - 1] || 'main';
+  const row = (label, right, act) => '<div class="srow" data-act="' + act + '"><span>' + label + '</span><span class="sr">' + (right || '') + '</span><span class="sch">›</span></div>';
+  const grp = (t) => '<div class="sgrp">' + t + '</div>';
+  let body = '';
+  if(cur === 'main'){
+    body += grp('账号');
+    body += row('个人资料', '', 'profile');
+    body += row('学术名片', '', 'card');
+    body += row('改密码', '', 'pw');
+    body += grp('通用');
+    body += row('界面与显示', (curTheme() === 'dark' ? '深色' : '浅色') + ' · ' + curScheme().name, 'display');
+    body += row('数据模式', onlineMode() ? '联网' : '本地', 'mode');
+    body += row('OpenAlex API Key', oaKey() ? '已设置' : '未设置', 'key');
+    body += row('AI 翻译接口', (aiCfg().model || '默认'), 'ai');
+    body += row('存储空间', '缓存 ' + oaCacheCount() + ' 篇', 'storage');
+    body += grp('帮助与关于');
+    body += row('检查更新', 'v0.1.0', 'update');
+    body += row('关于引脉', '', 'about');
+    body += '<div style="height:14px"></div>';
+    body += '<div class="srow sbig" data-act="logout"><span>退出登录</span></div>';
+    if(!state.user) body += '<div style="padding:8px 18px;font-size:12px;color:var(--muted)">当前未登录</div>';
+  } else if(cur === 'display'){
+    body += grp('外观');
+    body += row('深色模式', '<span class="sw' + (curTheme() === 'dark' ? ' on' : '') + '"></span>', 'theme');
+    body += grp('色系（图谱 / 热力图）');
+    SCHEMES.forEach(sc => {
+      body += row(sc.name + ' ' + sc.pal.slice(0, 4).map(c => '<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + c + ';margin-left:3px"></i>').join(''), (sc.id === _scheme ? '✓' : ''), 'scheme:' + sc.id);
+    });
+  } else if(cur === 'storage'){
+    const works = (LIBS || []).reduce((a, L) => a + (L.works || []).length, 0);
+    body += grp('本地数据');
+    body += row('联网缓存', oaCacheCount() + ' 篇（点此清空）', 'clearcache');
+    body += row('我的文库', LIBS.length + ' 个 · ' + works + ' 篇', 'profile');
+    body += grp('说明');
+    body += '<div style="padding:4px 18px 0;font-size:12px;color:var(--muted);line-height:1.8">数据目录：%APPDATA%\\yinmai-demo（账号、文库、缓存都在本机；升级和卸载不会删）。要搬家请在「我的文库 → 备份」导出 JSON，回来再「恢复」。</div>';
+  }
+  const title = cur === 'display' ? '界面与显示' : (cur === 'storage' ? '存储空间' : '设置');
+  d.innerHTML = '<div class="sph"><button class="sback" id="setback">‹</button><b>' + title + '</b><span style="width:32px"></span></div><div class="spb">' + body + '</div>';
+  document.getElementById('setback').onclick = () => { if(_setStack.length > 1){ _setStack.pop(); settingsRender(); } else settingsClose(); };
+  d.querySelectorAll('.srow').forEach(el => {
+    el.onclick = () => {
+      const a = el.getAttribute('data-act') || '';
+      try{
+        if(a === 'profile') openProfileDlg(false);
+        else if(a === 'card') openCard();
+        else if(a === 'pw') pwDlg();
+        else if(a === 'display'){ _setStack.push('display'); settingsRender(); }
+        else if(a === 'storage'){ _setStack.push('storage'); settingsRender(); }
+        else if(a === 'mode'){ _modeClick(); settingsRender(); }
+        else if(a === 'key') oaKeyDlg();
+        else if(a === 'ai') aiDlg();
+        else if(a === 'update') checkUpdate(false);
+        else if(a === 'about') toast('引脉 v0.1.0 · AGPL-3.0 · 数据来自 OpenAlex(CC0) · github.com/yh121121027-droid/yinmai');
+        else if(a === 'logout'){ settingsClose(); signOut(); }
+        else if(a === 'theme'){ toggleTheme(); settingsRender(); }
+        else if(a.indexOf('scheme:') === 0){ setScheme(a.slice(7)); settingsRender(); }
+        else if(a === 'clearcache'){ oaCacheReset(); toast('联网缓存已清空'); settingsRender(); }
+      }catch(e){ toast(String((e && e.message) || e)); }
+    };
+  });
+}
+const _openSetBtn = document.getElementById('openset');
+if(_openSetBtn) _openSetBtn.onclick = () => settingsOpen();
+document.getElementById('fvuser').onclick = () => openMyMenu();
+document.getElementById('lvuser').onclick = () => openMyMenu();
 const _modeClick = () => {
   const on = onlineMode();
   if(!on && !oaKey()){ oaKeyDlg(); return; }
@@ -2873,11 +2978,8 @@ const _modeClick = () => {
 };
 document.getElementById('fomode').onclick = _modeClick;
 document.getElementById('lv_mode').onclick = _modeClick;
-document.getElementById('lv_key').onclick = oaKeyDlg;
-document.getElementById('lv_aicfg').onclick = aiDlg;
-document.getElementById('lv_upd').onclick = () => checkUpdate(false);
-document.getElementById('fvkey').onclick = oaKeyDlg;
-document.getElementById('fvaicfg').onclick = aiDlg;
+fvSyncOnlineBtn();
+
 async function checkUpdate(silent){
   try{
     const r = (window.ymApp && window.ymApp.checkUpdate) ? await window.ymApp.checkUpdate() : { ok: false, error: '没带更新通道' };
@@ -2907,7 +3009,7 @@ async function checkUpdate(silent){
     } else if(!silent) toast('已是最新版本 v' + r.current);
   }catch(e){ if(!silent) toast('检查更新失败：' + ((e && e.message) || e)); }
 }
-document.getElementById('fvupd').onclick = () => checkUpdate(false);
+
 function curTheme(){ try{ return localStorage.getItem('ym_theme') === 'dark' ? 'dark' : 'light'; }catch(e){ return 'light'; } }
 function applyTheme(t){
   document.documentElement.setAttribute('data-theme', t);
