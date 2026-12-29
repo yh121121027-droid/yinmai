@@ -150,7 +150,7 @@
 - 校验安装包（下载后建议比对）：
 
       certutil -hashfile yinmai-0.1.0-setup.exe SHA256
-      # 期望：eaf7f8f51c3d9d6ce7e6913cb95c28a0662eca549ceb72dc84fc9ac6650029c7
+      # 期望：0fce92d048f25e612dbe31f6559abb32d8239f03f1584a4196f470ea5c6ed2cd
 
   也可以直接比对 Release 附件里的 `yinmai-0.1.0-setup.exe.sha256`（同名同值）。
 
