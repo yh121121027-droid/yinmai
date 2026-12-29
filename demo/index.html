@@ -1035,22 +1035,38 @@ function pdfPreviewSync(){
   const w = state.sel ? byId.get(state.sel) : null;
   if(w && isPaperWork(w) && (w.pdfLocal || w.pdf)) pdfPreviewShow(w); else pdfPaneHide();
 }
+const _pdfBytesPending = new Map();
+function pdfLoadMsgSet(p){
+  const el = document.getElementById('pdfLoadMsg');
+  if(!el) return;
+  const got = (p && p.got) || 0, total = (p && p.total) || 0;
+  const mb = (got / 1048576).toFixed(1), tot = total ? (total / 1048576).toFixed(1) : 0;
+  const pct = total ? Math.min(100, Math.round(got * 100 / total)) : 0;
+  el.textContent = total ? ('正在取 PDF… ' + pct + '% · ' + mb + ' / ' + tot + ' MB' + (p && p.done ? '（解析中…）' : ''))
+                         : ('正在取 PDF… 已收 ' + mb + ' MB' + (p && p.done ? '（解析中…）' : ''));
+}
+try{ if(window.ymFile && window.ymFile.onFetchProgress) window.ymFile.onFetchProgress(pdfLoadMsgSet); }catch(_){}
 async function pdfBytesFor(w){
   if(_pdfBytesCache.has(w.i)) return _pdfBytesCache.get(w.i);
-  let u8 = null, err = null;
-  if(w.pdfLocal && window.ymFile && window.ymFile.read){
-    const r = await window.ymFile.read(w.pdfLocal);
-    if(r && r.ok && r.data) u8 = r.data; else if(r) err = r.error;
-  }
-  if(!u8 && w.pdf && window.ymFile && window.ymFile.fetchBytes){
-    const r = await window.ymFile.fetchBytes(w.pdf);
-    if(r && r.ok && r.data) u8 = r.data; else err = (r && r.error) || '取不到 PDF';
-  }
-  if(!u8) throw new Error(err || '没有可用的 PDF 来源');
-  if(!(u8 instanceof Uint8Array)) u8 = new Uint8Array(u8 && u8.data ? u8.data : u8);
-  _pdfBytesCache.set(w.i, u8);
-  while(_pdfBytesCache.size > 5){ const k0 = _pdfBytesCache.keys().next().value; _pdfBytesCache.delete(k0); }
-  return u8;
+  if(_pdfBytesPending.has(w.i)) return _pdfBytesPending.get(w.i);
+  const p = (async () => {
+    let u8 = null, err = null;
+    if(w.pdfLocal && window.ymFile && window.ymFile.read){
+      const r = await window.ymFile.read(w.pdfLocal);
+      if(r && r.ok && r.data) u8 = r.data; else if(r) err = r.error;
+    }
+    if(!u8 && w.pdf && window.ymFile && window.ymFile.fetchBytes){
+      const r = await window.ymFile.fetchBytes(w.pdf);
+      if(r && r.ok && r.data) u8 = r.data; else err = (r && r.error) || '取不到 PDF';
+    }
+    if(!u8) throw new Error(err || '没有可用的 PDF 来源');
+    if(!(u8 instanceof Uint8Array)) u8 = new Uint8Array(u8 && u8.data ? u8.data : u8);
+    _pdfBytesCache.set(w.i, u8);
+    while(_pdfBytesCache.size > 5){ const k0 = _pdfBytesCache.keys().next().value; _pdfBytesCache.delete(k0); }
+    return u8;
+  })();
+  _pdfBytesPending.set(w.i, p);
+  try{ return await p; } finally { _pdfBytesPending.delete(w.i); }
 }
 async function pdfPreviewShow(w){
   if(!w || !isPaperWork(w)) return;
@@ -1064,7 +1080,7 @@ async function pdfPreviewShow(w){
   document.getElementById('pdfstat').textContent = '';
   document.getElementById('pdfpaneClose').onclick = pdfPaneHide;
   const body = document.getElementById('pdfscroll'), stat = document.getElementById('pdfstat');
-  body.innerHTML = '<div style="padding:10px;color:#6b7280;font-size:12px">正在取 PDF…</div>';
+  body.innerHTML = '<div id="pdfLoadMsg" style="padding:10px;color:#6b7280;font-size:12px">正在取 PDF…</div>';
   try{
     const u8 = await pdfBytesFor(w);
     if(_pdfCurId !== w.i) return;

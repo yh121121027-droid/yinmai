@@ -233,9 +233,27 @@ ipcMain.handle('file:fetchbytes', async (_e, url) => {
   try {
     const u = String(url || '');
     if (!/^https?:\/\//i.test(u)) return { ok: false, error: '链接不对' };
-    const res = await _fetchT(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } }, 60000);
+    const res = await _fetchT(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } }, 180000);
     if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
-    const buf = Buffer.from(await res.arrayBuffer());
+    const total = Number(res.headers.get('content-length') || 0) || 0;
+    let buf;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const rd = res.body.getReader(); const chunks = []; let got = 0, last = 0;
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        if (value && value.length) {
+          got += value.length; chunks.push(Buffer.from(value));
+          if (got > 80 * 1024 * 1024) { try { await rd.cancel(); } catch (e) {} return { ok: false, error: '文件太大（>80MB）' }; }
+          const now = Date.now();
+          if (now - last > 250) { last = now; try { _e.sender.send('file:fetchProgress', { got, total }); } catch (e) {} }
+        }
+      }
+      try { _e.sender.send('file:fetchProgress', { got, total, done: true }); } catch (e) {}
+      buf = Buffer.concat(chunks);
+    } else {
+      buf = Buffer.from(await res.arrayBuffer());
+    }
     if (buf.length > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
     if (buf.slice(0, 5).toString() !== '%PDF-') return { ok: false, error: '返回的不是 PDF（出版商拦了/是网页）' };
     return { ok: true, data: new Uint8Array(buf) };

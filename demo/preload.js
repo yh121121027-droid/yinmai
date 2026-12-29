@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('ymFile', {
   storePdf: (p) => ipcRenderer.invoke('file:storepdf', p),
   pathForFile: (f) => { try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
   fetchBytes: (u) => ipcRenderer.invoke('file:fetchbytes', u),
+  onFetchProgress: (cb) => { ipcRenderer.on('file:fetchProgress', (_e, p) => { try { cb(p); } catch (e) {} }); },
 });
 
 contextBridge.exposeInMainWorld('ymApp', {
