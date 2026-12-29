@@ -1091,7 +1091,7 @@ function workHTML(w){
   </div>
   ${(w.rt && w.rt.length) ? `<div class="sec"><h3>参考文献（原文）<span class="cnt">${w.rt.length}</span></h3>
     <div class="reflist">${w.rt.map(x => `<div class="ritem"><span class="t">${esc(x)}</span></div>`).join('')}</div></div>` : ''}
-  <div class="sec"><h3>被引 <span class="cnt">${ces.length}</span><span class="addall" data-addall="ce">全加进图谱</span></h3>
+  <div class="sec"><h3>被引 <span class="cnt">${ces.length}</span><span class="addall" data-addall="ce">全加进图谱</span>${ces.filter(j=>!byId.get(j)).length ? '<span class="addall" data-oafetchall="ce">全部取题录</span>' : ''}</h3>
     <div class="reflist">${ces.map(j=>refRow(j)).join('') || '<div class="notice">没有集合内的施引文献</div>'}</div>
   </div>
   <div class="sec"><h3>同作者 <span class="cnt">${sameAu.length}</span></h3>
@@ -1670,10 +1670,13 @@ function bindDetail(){
   });
   document.querySelectorAll('#detail [data-oafetchall]').forEach(el => el.onclick = async () => {
     const w = byId.get(state.sel); if(!w) return;
-    const miss = (w.r || []).filter(id => /^W\d+$/.test(id) && !byId.get(id));
-    if(!miss.length) { toast('参考文献都已在集合里'); return; }
+    const kind = el.dataset.oafetchall === 'ce' ? 'ce' : 'r';
+    const srcArr = kind === 'ce' ? (w.ce || []) : (w.r || []);
+    const miss = srcArr.filter(id => /^W\d+$/.test(id) && !byId.get(id));
+    if(!miss.length) { toast('这些题录都已在集合里'); return; }
     const arr = miss.slice(0, 60);
-    toast('正在取 ' + arr.length + ' 条参考文献题录…');
+    const what = kind === 'ce' ? '施引文献' : '参考文献';
+    toast('正在取 ' + arr.length + ' 条' + what + '题录…');
     let okN = 0, failN = 0;
     for(let i = 0; i < arr.length; i++){
       if(i % 10 === 0) toast('取题录 ' + (i + 1) + ' / ' + arr.length + '…');
@@ -1681,7 +1684,7 @@ function bindDetail(){
       catch(e){ failN++; }
       await new Promise(r => setTimeout(r, 110));
     }
-    toast('参考文献题录：成功 ' + okN + ' 条' + (failN ? '，失败 ' + failN + ' 条' : ''));
+    toast(what + '题录：成功 ' + okN + ' 条' + (failN ? '，失败 ' + failN + ' 条' : ''));
     if(state.sel) renderDetail();
   });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
