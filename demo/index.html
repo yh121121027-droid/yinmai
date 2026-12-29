@@ -766,6 +766,46 @@ function rebuildGraph(){
       if(idx.has(j)){ const k = n.id+'|'+j; if(!seen.has(k)){ seen.add(k); links.push({s:idx.get(n.id), t:idx.get(j), w:1, kind:'cit'}); } }
     });
   });
+  // 本地包大部分论文只有 1 个相似邻居、参考文献为空 → 图上常常没线。
+  // 对当前图里的节点现算一层「题录相近」边（标题词相似度 + 共同作者/专题），每个节点最多 2 条。
+  try{
+    if(nodes.length >= 2 && links.length < nodes.length * 2){
+      const SW = new Set(['the','and','for','with','from','that','this','using','based','study','analysis','review','effect','effects','model','models','novel','method','methods','approach','approaches','data','case','report','results','into','over','under','between','among','toward','towards','their','its']);
+      const toks = nodes.map(n => {
+        const w = n.w || {};
+        const st = new Set();
+        String(w.t || '').toLowerCase().split(/[^a-z0-9\u4e00-\u9fff]+/).forEach(x => { if(x.length >= 4 && !SW.has(x)) st.add(x); });
+        if(w.sf) st.add('sf:' + String(w.sf).toLowerCase());
+        (w.au || []).slice(0, 6).forEach(a => { const nm = String((a && a[1]) || '').toLowerCase().split(/\s+/).pop(); if(nm && nm.length > 2) st.add('au:' + nm); });
+        return st;
+      });
+      const best = nodes.map(() => []);
+      for(let i = 0; i < nodes.length; i++){
+        for(let j = i + 1; j < nodes.length; j++){
+          const A = toks[i], B = toks[j];
+          if(!A.size || !B.size) continue;
+          let inter = 0, auHit = 0;
+          A.forEach(x => { if(B.has(x)){ inter++; if(x.indexOf('au:') === 0) auHit++; } });
+          const jac = inter / Math.sqrt(A.size * B.size);
+          const sfi = nodes[i].w && nodes[i].w.sf, sfj = nodes[j].w && nodes[j].w.sf;
+          let sc0 = jac + (sfi && sfj && sfi === sfj ? 0.16 : 0) + (auHit > 0 ? 0.10 : 0);
+          if(sc0 < 0.06) continue;
+          best[i].push([j, sc0]); best[j].push([i, sc0]);
+        }
+      }
+      const added = new Set();
+      best.forEach((arr, i) => {
+        arr.sort((x, y) => y[1] - x[1]);
+        arr.slice(0, 2).forEach(([j, sc0]) => {
+          const k = i < j ? (i + '|' + j) : (j + '|' + i);
+          if(added.has(k)) return;
+          if(links.some(l => (l.s === i && l.t === j) || (l.s === j && l.t === i))) return;
+          added.add(k);
+          links.push({ s: i, t: j, w: Math.min(1, 0.45 + sc0), kind: 'sim' });
+        });
+      });
+    }
+  }catch(e){}
   const W = svg.clientWidth || 900, H = svg.clientHeight || 600;
   svg.innerHTML = '';
   viewG = document.createElementNS(NS,'g'); svg.appendChild(viewG);
@@ -4087,6 +4127,12 @@ function endIntro(){
 function startIntro(){
   const box = document.getElementById('intro'), v = document.getElementById('introVid');
   if(!box || !v){ showLogin(); return; }
+  // 主题对应两套开场动画：浅色用白底 intro.mp4，深色用黑底 intro_dark.mp4
+  try{
+    const dark = (document.documentElement.getAttribute('data-theme') === 'dark') || (function(){ try{ return localStorage.getItem('ym_theme') === 'dark'; }catch(e){ return false; } })();
+    const want = dark ? 'intro_dark.mp4' : 'intro.mp4';
+    if((v.getAttribute('src') || '') !== want){ v.setAttribute('src', want); try{ v.load(); }catch(e){} }
+  }catch(e){}
   v.muted = true;   // 开场不出声
   v.addEventListener('ended', endIntro);
   v.addEventListener('error', endIntro);
