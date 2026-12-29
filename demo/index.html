@@ -243,10 +243,10 @@ button,a,input,select,.tabs button,.hot,.qi,.aurow,.ritem,.smallrow,.lvitem,.lvw
 .lgform .sub{margin:0 0 20px;color:var(--muted);font-size:12px}
 
 /* 去白圈：球纯平涂；悬停放大 5% 预选效果 */
-.fball circle{stroke:none;stroke-width:0;filter:none;transition:transform .12s ease}
-.fball:hover circle{stroke:none;stroke-width:0;filter:none;transform:scale(1.05);transform-origin:center;transform-box:fill-box}
-.xball circle{filter:none;transition:transform .12s ease}
-.xball:hover circle{stroke:none;transform:scale(1.05);transform-origin:center;transform-box:fill-box}
+.fball circle{stroke:none;stroke-width:0;filter:none;transition:transform .12s ease;will-change:transform}
+.fball:hover circle{stroke:none;stroke-width:0;filter:none;transform:scale(1.05)}
+.xball circle{filter:none;transition:transform .12s ease;will-change:transform}
+.xball:hover circle{stroke:none;transform:scale(1.05)}
 .node circle{stroke:none;transition:transform .12s ease}
 .node:hover circle{transform:scale(1.05);transform-origin:center;transform-box:fill-box}
 #loginMsg{color:#C20C0C;font-size:12px;margin-top:6px;min-height:16px}
@@ -2732,6 +2732,7 @@ function drawFieldMap(){
   for(const it of placed){
     const gg = ns('g'); gg.setAttribute('class', 'fball');
     const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
+    c.style.transformOrigin = it.x + 'px ' + it.y + 'px';
     c.setAttribute('fill', PAL[ci % PAL.length]); c.setAttribute('fill-opacity', .92);
     ci++;
     gg.appendChild(c);
@@ -2806,6 +2807,7 @@ function drawFieldMap(){
       }
       const gg = ns('g'); gg.setAttribute('class', 'xball');
       const cc = ns('circle'); cc.setAttribute('cx', bx); cc.setAttribute('cy', by); cc.setAttribute('r', r);
+      cc.style.transformOrigin = bx + 'px ' + by + 'px';
       cc.setAttribute('fill', curScheme().cross); cc.setAttribute('fill-opacity', .78); gg.appendChild(cc);
       const tt = ns('text'); tt.textContent = lbl;
       tt.setAttribute('x', bx); tt.setAttribute('y', by + r + 14); tt.setAttribute('text-anchor', 'middle');
@@ -3841,6 +3843,7 @@ function drawLibMap(L){
   placed.forEach((it, i) => {
     const gg = ns('g'); gg.setAttribute('class', 'lvb');
     const c = ns('circle'); c.setAttribute('cx', it.x); c.setAttribute('cy', it.y); c.setAttribute('r', it.r);
+    c.style.transformOrigin = it.x + 'px ' + it.y + 'px';
     c.setAttribute('fill', heatColor(it.ht)); c.setAttribute('fill-opacity', .92); c.setAttribute('stroke', 'none');
     gg.appendChild(c);
     const t1 = ns('text'); t1.textContent = it.label;
