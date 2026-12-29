@@ -8,8 +8,9 @@
     "dist": "electron-builder --win portable"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^26.18.0"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
   },
   "build": {
     "appId": "com.yinmai.reader",
@@ -25,7 +26,7 @@
       "data.js",
       "data/**/*",
       "intro.mp4",
-    "assets/**/*",
+      "assets/**/*",
       "lib/**/*",
       "icon.png",
       "icon.ico",
@@ -73,6 +74,11 @@
   },
   "dependencies": {
     "jszip": "^3.10.2",
-    "pdfjs-dist": "^3.11.174"
+    "pdfjs-dist": "^6.5.438"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "minimatch": "^11.0.8",
+    "semver": "^7.8.6"
   }
 }
