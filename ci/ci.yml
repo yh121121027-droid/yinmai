@@ -56,3 +56,37 @@ jobs:
         run: |
           ./node_modules/electron/dist/electron.exe . 2>&1 | tee out.log
           grep -a "EVAL_RESULT" out.log
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win nsis
+            artifact: demo/dist/*.exe
+          - os: macos-latest
+            target: --mac dmg
+            artifact: demo/dist/*.dmg
+          - os: ubuntu-latest
+            target: --linux AppImage
+            artifact: demo/dist/*.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安装依赖
+        working-directory: demo
+        run: npm install --no-audit --no-fund
+      - name: 打包
+        working-directory: demo
+        run: npx electron-builder ${{ matrix.target }} --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yinmai-${{ matrix.os }}
+          path: ${{ matrix.artifact }}
