@@ -67,6 +67,10 @@
       '#ymrdrScrollL.hl #ymrdrScrollL{cursor:crosshair}',
       '.rdrScroll.tool-hl .rdrPg{cursor:crosshair}',
       '.rdrScroll.tool-note .rdrPg{cursor:cell}',
+      '#ymrdrProg{display:none;flex:none;padding:5px 10px;border-top:1px solid var(--line);background:var(--panel);font-size:11px;color:var(--text)}',
+      '#ymrdrProg .lab{display:flex;justify-content:space-between;margin-bottom:3px}',
+      '#ymrdrProg .bar{height:8px;border-radius:4px;background:rgba(127,127,127,.25);overflow:hidden}',
+      '#ymrdrProg .fill{height:100%;width:0%;border-radius:4px;background:var(--accent);transition:width .25s}',
       '#ymrdrStatus{font-size:11px;color:var(--muted);padding:2px 10px;border-top:1px solid var(--line);background:var(--panel);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#ymrdrPanel{width:270px;flex:none;border-left:1px solid var(--line);background:var(--panel);display:none;flex-direction:column;min-height:0}',
       '#ymrdrPanel.on{display:flex}',
@@ -179,6 +183,7 @@
     const cb = R.onClose;
     try { document.getElementById('ymrdr') && document.getElementById('ymrdr').remove(); } catch (e) {}
     try { document.getElementById('ymrdrEdit') && document.getElementById('ymrdrEdit').remove(); } catch (e) {}
+    try { if (window._ymrdrProgTimer) { clearInterval(window._ymrdrProgTimer); window._ymrdrProgTimer = null; } } catch (e) {}
     R = null;
     if (!silent && typeof cb === 'function') { try { cb(); } catch (e) {} }
   }
@@ -235,6 +240,7 @@
       + '<div class="rdrCol" id="ymrdrColR" style="display:none"><div class="rdrChdr" id="ymrdrHdrR">中文译文 PDF</div><div class="rdrScroll" id="ymrdrScrollR"></div></div>'
       + '<div id="ymrdrPanel"><div class="ph"><span>批注与高亮</span><span id="ymrdrPanelClose" style="cursor:pointer;color:var(--muted)">✕</span></div><div id="ymrdrList"></div></div>'
       + '</div>'
+      + '<div id="ymrdrProg"><div class="lab"><span id="ymrdrProgTxt"></span><span id="ymrdrProgPct"></span></div><div class="bar"><div class="fill" id="ymrdrProgFill"></div></div></div>'
       + '<div id="ymrdrStatus"></div>';
     document.body.appendChild(d);
 
@@ -251,6 +257,18 @@
     });
     paintColorChips();
     document.addEventListener('keydown', onKey);
+    // 全文翻译进度条：轮询 window._trProg（index.html 的 pdfFullTranslate 写）
+    if (window._ymrdrProgTimer) clearInterval(window._ymrdrProgTimer);
+    window._ymrdrProgTimer = setInterval(() => {
+      const box = document.getElementById('ymrdrProg'); if (!box) return;
+      const p = window._trProg;
+      if (!p || (Date.now() - (p.at || 0)) > 4000 || p.pct == null) { if (box.style.display !== 'none') box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      const t = document.getElementById('ymrdrProgTxt'), pc = document.getElementById('ymrdrProgPct'), fi = document.getElementById('ymrdrProgFill');
+      if (t) t.textContent = p.label || '正在翻译…';
+      if (pc) pc.textContent = (p.pct >= 100 || p.pct <= 0) ? '' : (p.pct + '%');
+      if (fi) fi.style.width = Math.max(2, Math.min(100, p.pct)) + '%';
+    }, 300);
   }
 
   function paintColorChips() {

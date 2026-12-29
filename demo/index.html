@@ -1483,12 +1483,16 @@ function _trCachePut(t, v){
 }
 async function pdfFullTranslate(w){
   const box = document.getElementById('transmsg');
-  const say = t => { if(box) box.textContent = t; };
+  const _bar = (pct, label) => '<div style="margin-top:4px;height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden"><div style="height:100%;width:' + Math.max(0, Math.min(100, pct)) + '%;border-radius:3px;background:var(--accent);transition:width .25s"></div></div>';
+  const say = (t, pct) => {
+    window._trProg = { label: String(t || ''), pct: (typeof pct === 'number' ? pct : null), at: Date.now() };
+    if(box) box.innerHTML = esc(t) + (typeof pct === 'number' ? _bar(pct) : '');
+  };
   if(!w || !(w.pdfLocal || w.pdf)) return;
   if(w._trBusy) return;
   w._trBusy = 1;
   try{
-    say('读取全文…');
+    say('读取全文…', 3);
     const u8 = await pdfBytesFor(w);
     const pages = await pdfReadAllPages(u8.slice());
     const chunks = [];
@@ -1498,8 +1502,8 @@ async function pdfFullTranslate(w){
       for(let k = 0; k < t.length; k += 1800) chunks.push({ p: i + 1, t: t.slice(k, k + 1800) });
     });
     if(!chunks.length){
-      say('扫描件，视觉模型 OCR 识别中…');
-      const ores = await pdfOcrPages(u8.slice(), 30, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…'));
+      say('扫描件，视觉模型 OCR 识别中…', 10);
+      const ores = await pdfOcrPages(u8.slice(), 30, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…', 10 + Math.round(p2 * 60 / Math.max(1, n2))));
       ores.forEach(o => {
         const t = String(o.t || '');
         if(t.length < 30) return;
@@ -1514,7 +1518,7 @@ async function pdfFullTranslate(w){
     let failN = 0;
     for(let i = 0; i < chunks.length; i++){
       if(i) await new Promise(res => setTimeout(res, 800));
-      say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' …');
+      say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' 段…', 15 + Math.round(i * 75 / chunks.length));
       const _hit = _trCacheGet(chunks[i].t);
       if(_hit){ out.push({ p: chunks[i].p, t: _hit }); continue; }
       let r = null;
@@ -1537,7 +1541,7 @@ async function pdfFullTranslate(w){
       _trCachePut(chunks[i].t, _zh);
       out.push({ p: chunks[i].p, t: _zh });
     }
-    say('生成译文 PDF…');
+    say('生成译文 PDF…', 95);
     let body = transBodyHead(w);
     if(w.zh) body += '<h2>标题与摘要译文</h2><div>' + esc(w.zh) + '</div>';
     body += '<h2>正文译文（机翻，仅供参考）</h2>';
@@ -1556,7 +1560,8 @@ async function pdfFullTranslate(w){
       if(state.sel === w.i) renderDetail();
       try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
     } else say('没存成：' + ((r2 && r2.error) || '未知原因'));
-  }catch(e){ say('全文翻译没成：' + ((e && e.message) || e)); }
+    window._trProg = { label: '完成', pct: 100, at: Date.now(), done: true };
+  }catch(e){ window._trProg = { label: '', pct: null, at: Date.now(), done: true }; say('全文翻译没成：' + ((e && e.message) || e)); }
   finally { try { w._trBusy = 0; } catch(_) {} }
 }
 function oaPdfName(w){
