@@ -2819,6 +2819,31 @@ function oaSetMode(on){
   if(document.getElementById('fieldview').style.display !== 'none'){ drawFieldMap(); _oaMaybeCounts(); }
   try{ toast(on ? '联网模式：走 OpenAlex 全库' : '本地模式：本地 40 万篇'); }catch(_){}
 }
+function donateDlg(){
+  let d = document.getElementById('donatedlg');
+  if(d) d.remove();
+  d = document.createElement('div'); d.id = 'donatedlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:700';
+  const qr = (id, label, file) => '<div style="flex:1;text-align:center">'
+    + '<div style="font-family:var(--mono);font-size:11px;color:#6b7280;margin-bottom:6px">' + label + '</div>'
+    + '<div id="' + id + 'Box" style="border:1px dashed var(--line);border-radius:10px;min-height:150px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#9ca3af;padding:6px">'
+    + '<img id="' + id + '" src="assets/' + file + '" style="width:150px;height:150px;object-fit:contain;display:none" onload="this.style.display=\'block\';document.getElementById(\'' + id + 'Box\').style.border=\'0\';document.getElementById(\'' + id + 'Tip\').textContent=\'\'"/>'
+    + '<span id="' + id + 'Tip">收款码图片待放：assets/' + file + '</span></div></div>';
+  d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:20px 22px;width:430px;max-width:92vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">支持引脉</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:12px">引脉个人版永久免费，打赏完全自愿，换不换都不会少一个功能。如果想让它走得更远，可以点个 Star、转发给同学，或者请作者喝杯咖啡。</div>'
+    + '<div style="display:flex;gap:10px;margin-bottom:10px">' + qr('donWx', '微信赞赏', 'donate_wx.png') + qr('donAli', '支付宝', 'donate_ali.png') + '</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:10px">单位的科研经费/商务合作请走邮箱（可开合同与发票），不走打赏：<b>yh121121027@163.com</b></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+    + '<button id="donStar" class="fmbtn">GitHub 点星</button>'
+    + '<button id="donMail" class="fmbtn">复制邮箱</button>'
+    + '<button id="donClose" class="fmbtn on">关闭</button></div></div>';
+  document.body.appendChild(d);
+  document.getElementById('donClose').onclick = () => d.remove();
+  d.addEventListener('click', (e) => { if(e.target === d) d.remove(); });
+  document.getElementById('donStar').onclick = () => { try{ if(window.ymOAuth && window.ymOAuth.open) window.ymOAuth.open('https://github.com/yh121121027-droid/yinmai'); toast('已在浏览器打开仓库页'); }catch(_){} };
+  document.getElementById('donMail').onclick = () => { try{ navigator.clipboard.writeText('yh121121027@163.com'); toast('邮箱已复制：yh121121027@163.com'); }catch(_){ toast('yh121121027@163.com'); } };
+}
 function oaKeyDlg(){
   let d = document.getElementById('keydlg');
   if(d) d.remove();
@@ -2941,6 +2966,7 @@ function settingsRender(){
     body += grp('帮助与关于');
     body += row('检查更新', 'v0.1.0', 'update');
     body += row('关于引脉', '', 'about');
+    body += row('支持引脉（打赏）', '', 'donate');
     body += '<div style="height:14px"></div>';
     body += '<div class="srow sbig" data-act="logout"><span>退出登录</span></div>';
     if(!state.user) body += '<div style="padding:8px 18px;font-size:12px;color:var(--muted)">当前未登录</div>';
@@ -2976,6 +3002,7 @@ function settingsRender(){
         else if(a === 'ai') aiDlg();
         else if(a === 'update') checkUpdate(false);
         else if(a === 'about') toast('引脉 v0.1.0 · AGPL-3.0 · 数据来自 OpenAlex(CC0) · github.com/yh121121027-droid/yinmai');
+        else if(a === 'donate') donateDlg();
         else if(a === 'logout'){ settingsClose(); signOut(); }
         else if(a === 'theme'){ toggleTheme(); settingsRender(); }
         else if(a.indexOf('scheme:') === 0){ setScheme(a.slice(7)); settingsRender(); }

@@ -25,6 +25,7 @@
       "data.js",
       "data/**/*",
       "intro.mp4",
+    "assets/**/*",
       "lib/**/*",
       "icon.png",
       "icon.ico",
