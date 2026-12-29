@@ -2624,15 +2624,10 @@ function oaCacheReset(){
   OA_CACHE = {}; _oaCacheDirty = false;
   try{ if(window.ymOaCache && window.ymOaCache.clear) window.ymOaCache.clear(); else localStorage.removeItem('ym_oa_cache'); }catch(e){}
 }
-let _oaBadKeyCleared = false;
 function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m);
   try{
-    if(String(m).indexOf('401') >= 0 && oaKey() && !_oaBadKeyCleared){
-      _oaBadKeyCleared = true;
-      try{ localStorage.removeItem('ym_oa_key'); }catch(_){}
-      toast('保存的 API Key 无效，已清空并改用共享额度重试');
-      _fmCountTried = {};
-      setTimeout(() => { try{ drawFieldMap(); _oaMaybeCounts(); }catch(_){} }, 400);
+    if(String(m).indexOf('401') >= 0){
+      toast('API Key 无效或被停用（401）：确认邮件里的激活链接点过了；或到 我的 → 设置 → OpenAlex API Key 清空/重填（不填也能用共享额度）');
       return;
     }
     if(String(m).indexOf('429') >= 0 || String(m).indexOf('额度') >= 0) toast('OpenAlex 额度用完了：到「我的 → 设置 → OpenAlex API Key」用邮箱领一个免费 Key（$1/天）');
@@ -2848,9 +2843,16 @@ function oaKeyDlg(){
   oaCacheLoad().then(() => { if(!document.getElementById('keyMsg').textContent) msg('本地已缓存 ' + oaCacheCount() + ' 篇联网下载的文献'); }).catch(()=>{});
   document.getElementById('keyCacheRst').onclick = () => { oaCacheReset(); msg('本地缓存已清空'); };
   document.getElementById('keyClose').onclick = () => d.remove();
-  document.getElementById('keySave').onclick = () => {
+  document.getElementById('keySave').onclick = async () => {
     const v = document.getElementById('keyIn').value.trim();
     if(!v){ msg('先粘贴或领一个 key'); return; }
+    msg('正在验证 key…');
+    try{
+      const vr = await fetch(OA_BASE + '/works?per-page=1&api_key=' + encodeURIComponent(v));
+      if(vr.status === 401){ msg('这个 key 还没激活（去邮箱点确认链接）或已停用；激活后再来保存。不填也能用共享额度。'); return; }
+      if(vr.status === 429){ msg('这个 key 今天的额度已用完'); return; }
+      if(!vr.ok){ msg('验证失败：HTTP ' + vr.status); return; }
+    }catch(e){ msg('验证时网络出错：' + ((e && e.message) || e)); return; }
     localStorage.setItem('ym_oa_key', v);
     if(localStorage.getItem('ym_mode') !== 'local') localStorage.setItem('ym_mode', 'online');
     _fmCountTried = {}; fvSyncOnlineBtn(); d.remove();
