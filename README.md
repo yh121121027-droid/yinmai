@@ -142,6 +142,18 @@
 - GitHub 点 Star，或把项目转发给同学、课题组。
 - 单位合作、课题组团队版请发邮件到 yh121121027@163.com（可签对公合同、开发票），单位业务不走打赏。
 
+## 安装与校验
+
+下载 Release 里的 `yinmai-0.1.0-setup.exe`（Windows 10/11 x64）双击安装。
+
+- 未购买代码签名证书，Windows 首次运行会提示「未知发布者 / SmartScreen 已保护你的电脑」→ 点「更多信息 → 仍要运行」。这是未签名程序的正常提示。
+- 校验安装包（下载后建议比对）：
+
+      certutil -hashfile yinmai-0.1.0-setup.exe SHA256
+      # 期望：eaf7f8f51c3d9d6ce7e6913cb95c28a0662eca549ceb72dc84fc9ac6650029c7
+
+  也可以直接比对 Release 附件里的 `yinmai-0.1.0-setup.exe.sha256`（同名同值）。
+
 ## 许可证
 
 以 **AGPL-3.0** 发布（全文见 LICENSE）。
