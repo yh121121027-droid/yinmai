@@ -150,6 +150,7 @@ main{flex:1;display:flex;min-height:0}
 #fvhead h2{margin:0;font-size:15px}
 #fvhead span.tip{font-size:12px;color:var(--muted)}
 #fmapsvg{flex:1;width:100%;height:100%;display:block}
+.reflist{max-height:340px;overflow:auto;padding-right:2px}
 .fball{cursor:pointer}
 .fball circle{stroke:#fff;stroke-width:2}
 .fball:hover circle{stroke:#1c2030;stroke-width:3}
@@ -985,14 +986,20 @@ function overviewHTML(){
 function workHTML(w){
   const au = (w.au||[]).map(([aid,nm])=>`<span data-a="${aid}">${esc(nm)}</span>`).join('、');
   const sims = (w.s||[]).slice(0,5);
-  const refs = (w.r||[]).slice(0,8);
-  const ces = (w.ce||[]).slice(0,8);
+  const refs = (w.r||[]);
+  const ces = (w.ce||[]);
   const sameAu = w.au.length ? (authorWorks.get(w.au[0][0])||[]).filter(i=>i!==w.i).slice(0,8) : [];
   const _pool = poolWorks();
   const earlier = _pool.filter(x=>x.y && w.y && x.y < w.y).sort((a,b)=>b.c-a.c).slice(0,5);
   const later = _pool.filter(x=>x.y && w.y && x.y > w.y).sort((a,b)=>b.c-a.c).slice(0,5);
   const li = (id, extra) => { const x = byId.get(id); if(!x) return '';
     return `<div class="ritem" data-add="${id}"><span class="t">${esc(x.t.slice(0,110))}</span><span class="m">${x.y||''} · ${fmtC(x.c)}</span>${extra||''}</div>`; };
+  const refRow = (id) => {
+    const x = byId.get(id);
+    if(x) return li(id);
+    const ok = /^W\d+$/.test(String(id || ''));
+    return `<div class="ritem"${ok ? ` data-oaref="${id}"` : ''}><span class="t">${esc(String(id || ''))}</span><span class="m">${ok ? '<span style="color:var(--accent);cursor:pointer">＋ 取题录</span>' : '不在当前集合'}</span></div>`;
+  };
 
   return `<div class="dhead">
     <div class="badges"><span class="badge b-y">${w.y||'—'}</span>
@@ -1009,13 +1016,13 @@ function workHTML(w){
   <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
     ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
   </div>
-  <div class="sec"><h3>参考文献 <span class="cnt">${refs.length}</span><span class="addall" data-addall="r">全加进图谱</span></h3>
-    ${refs.map(j=>li(j)).join('') || '<div class="notice">参考文献不在当前集合内</div>'}
+  <div class="sec"><h3>参考文献 <span class="cnt">${refs.length}</span><span class="addall" data-addall="r">全加进图谱</span>${refs.filter(j=>!byId.get(j)).length ? '<span class="addall" data-oafetchall="r">全部取题录</span>' : ''}</h3>
+    <div class="reflist">${refs.map(j => refRow(j)).join('') || '<div class="notice">这篇没有参考文献数据（本地包多不含参考文献；切「联网」模式可用 OpenAlex 的参考文献表）</div>'}</div>
   </div>
   ${(w.rt && w.rt.length) ? `<div class="sec"><h3>参考文献（原文）<span class="cnt">${w.rt.length}</span></h3>
-    ${w.rt.slice(0, 15).map(x => `<div class="ritem"><span class="t">${esc(x)}</span></div>`).join('')}</div>` : ''}
+    <div class="reflist">${w.rt.map(x => `<div class="ritem"><span class="t">${esc(x)}</span></div>`).join('')}</div></div>` : ''}
   <div class="sec"><h3>被引 <span class="cnt">${ces.length}</span><span class="addall" data-addall="ce">全加进图谱</span></h3>
-    ${ces.map(j=>li(j)).join('') || '<div class="notice">没有集合内的施引文献</div>'}
+    <div class="reflist">${ces.map(j=>refRow(j)).join('') || '<div class="notice">没有集合内的施引文献</div>'}</div>
   </div>
   <div class="sec"><h3>同作者 <span class="cnt">${sameAu.length}</span></h3>
     ${sameAu.map(j=>li(j)).join('') || '<div class="notice">—</div>'}
@@ -1294,7 +1301,7 @@ function libPutZh(w){
   else {
     const copy = { i: w.i, t: w.t, y: w.y || 0, c: w.c || 0, v: w.v || '', f: w.f || '', sf: w.sf || '', tpid: w.tpid || '',
       doi: w.doi || '', a: w.a || '', ab: w.ab || (w.a ? 1 : 0),
-      au: (w.au || []).map(x => [x[0] || '', x[1] || '']), r: (w.r || []).slice(0, 20), ce: [], s: [], rt: [],
+      au: (w.au || []).map(x => [x[0] || '', x[1] || '']), r: (w.r || []), ce: [], s: [], rt: [],
       src: '译文', zh: w.zh || '', zhpdf: w.zhpdf || '', pdf: w.pdf || '', pdfLocal: w.pdfLocal || '' };
     libAddWork(L, copy);
     try{ toast('译文已加入我的文库「译文」'); }catch(_){}
@@ -1502,6 +1509,34 @@ function bindDetail(){
   document.querySelectorAll('#detail [data-exp]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) exportOne(w, el.dataset.exp); });
   document.querySelectorAll('#detail [data-transfull]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) pdfFullTranslate(w); });
   document.querySelectorAll('#detail [data-reader]').forEach(el => el.onclick = () => { const w = byId.get(state.sel); if(w) openReaderForWork(w); });
+  document.querySelectorAll('#detail [data-oaref]').forEach(el => el.onclick = async () => {
+    const id = el.dataset.oaref;
+    if(!/^W\d+$/.test(id)) return;
+    const m = el.querySelector('.m'); if(m) m.textContent = '取题录中…';
+    try{
+      const o = await oaGet('/works/' + id);
+      const w2 = oaToW(o);
+      oaAdd([w2]);
+      toast('已取到：' + String(w2.t || '').slice(0, 46));
+      if(state.sel) renderDetail();
+    }catch(e){ if(m) m.textContent = '取不到：' + ((e && e.message) || ''); }
+  });
+  document.querySelectorAll('#detail [data-oafetchall]').forEach(el => el.onclick = async () => {
+    const w = byId.get(state.sel); if(!w) return;
+    const miss = (w.r || []).filter(id => /^W\d+$/.test(id) && !byId.get(id));
+    if(!miss.length) { toast('参考文献都已在集合里'); return; }
+    const arr = miss.slice(0, 60);
+    toast('正在取 ' + arr.length + ' 条参考文献题录…');
+    let okN = 0, failN = 0;
+    for(let i = 0; i < arr.length; i++){
+      if(i % 10 === 0) toast('取题录 ' + (i + 1) + ' / ' + arr.length + '…');
+      try{ const o = await oaGet('/works/' + arr[i]); oaAdd([oaToW(o)]); okN++; }
+      catch(e){ failN++; }
+      await new Promise(r => setTimeout(r, 110));
+    }
+    toast('参考文献题录：成功 ' + okN + ' 条' + (failN ? '，失败 ' + failN + ' 条' : ''));
+    if(state.sel) renderDetail();
+  });
   document.querySelectorAll('#detail [data-add]').forEach(el => el.onclick = () => addAndSelect(el.dataset.add));
   document.querySelectorAll('#detail [data-addall]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
@@ -3778,7 +3813,7 @@ async function addCurrentToLib(){
   if(w.a === undefined && w.ab){ try{ await ensureAbsLoaded(w); }catch(e){} }
   const copy = { i:w.i, t:w.t, y:w.y||0, c:w.c||0, v:w.v||'', f:w.f||'', sf:w.sf||'', tpid:w.tpid||'',
     doi:w.doi||'', a:w.a||'', ab:w.ab || (w.a ? 1 : 0),
-    au:(w.au||[]).map(x=>[x[0]||'', x[1]||'']), r:(w.r||[]).slice(0,20), ce:[], s:[], rt:w.rt||[], src:w.src||'' };
+    au:(w.au||[]).map(x=>[x[0]||'', x[1]||'']), r:(w.r||[]), ce:[], s:[], rt:w.rt||[], src:w.src||'' };
   if(libAddWork(L, copy)) toast('已加入「' + L.name + '」');
   else toast('「' + L.name + '」里已经有这篇了');
   if(document.getElementById('libview').style.display === 'flex'){ renderLibList(); renderLibMain(); }
@@ -3959,8 +3994,15 @@ function guessPaper(text, meta, fallbackName){
     const tail = text.slice(ri);
     const chunk = tail.replace(/^\s*(references|bibliography|参考文献)\s*/i, '');
     let parts = chunk.split(/\n+/).map(s => s.trim()).filter(s => s.length > 20);
-    if(parts.length < 3) parts = chunk.split(/(?=\s*\[\d{1,3}\]\s*)/).map(s => s.trim()).filter(s => s.length > 20);
-    out.refs = parts.slice(0, 30).map(s => s.replace(/\s+/g, ' ').slice(0, 220));
+    if(parts.length < 3){
+      const byBr = chunk.split(/(?=^\s*\[\d{1,3}\]\s*)/m).map(s => s.trim()).filter(s => s.length > 20);
+      if(byBr.length >= 3) parts = byBr;
+    }
+    if(parts.length < 3){
+      const byNum = chunk.split(/(?=^\s*\d{1,3}[.)]\s+)/m).map(s => s.trim()).filter(s => s.length > 20);
+      if(byNum.length >= 3) parts = byNum;
+    }
+    out.refs = parts.slice(0, 300).map(s => s.replace(/\s+/g, ' ').slice(0, 300));
   }
 
   const my = String((meta && (meta.CreationDate || meta.ModDate)) || '');
