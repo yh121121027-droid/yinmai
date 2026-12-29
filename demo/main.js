@@ -157,7 +157,7 @@ function openStr(hex){
 ipcMain.on('auth:seal', (e, txt) => { e.returnValue = sealStr(txt); });
 ipcMain.on('auth:open', (e, hex) => { e.returnValue = openStr(hex); });
 
-// ---------- oauth.json 配置（放到安装目录 / %APPDATA%\引脉 / 程序目录 均可） ----------
+// ---------- oauth.json 配置（放到安装目录 / %APPDATA%\yinmai-demo / 程序目录 均可） ----------
 ipcMain.handle('oauth:config', () => {
   const cands = [
     path.join(app.getPath('userData'), 'oauth.json'),

@@ -164,8 +164,8 @@
 
 - 本仓库不再包含任何 OAuth Client Secret：`demo/oauth.json` 只保留公开的 GitHub / ORCID **Client ID**。
   - GitHub 登录默认走设备码流程（只看 Client ID，不需要 secret）。
-  - ORCID 需要 Client Secret：把带 secret 的 `oauth.json` 放在 `%APPDATA%\引脉\oauth.json`（或 `demo/oauth.local.json`，已在 .gitignore 中），重启生效；也可在登录框里直接填。
-- ⚠️ 历史版本曾误提交真实 secret：已用 `git filter-repo --replace-text` 把旧提交里的 secret 全部替换为 `***REMOVED***`（全历史扫描 0 命中）。但旧值曾公开可见，**仍需在 GitHub（Settings → Developer settings → OAuth Apps → Reset client secret）与 ORCID 开发者后台轮换**；GitHub 缓存过的旧提交 SHA 可能仍可访问，轮换后旧值作废即无风险。
+  - ORCID 需要 Client Secret：把带 secret 的 `oauth.json` 放在 `%APPDATA%\yinmai-demo\oauth.json`（与账号数据同目录；也可放程序所在目录），重启生效；也可在登录框里直接填。该文件不要提交进仓库。
+- ⚠️ 历史版本曾误提交真实 secret：已用 `git filter-repo --replace-text` 把旧提交里的 secret 全部替换为 `***REMOVED***`（全历史扫描 0 命中）；旧值已先后在 GitHub（Settings → Developer settings → OAuth Apps → Reset client secret）与 ORCID 开发者后台轮换并实测有效（ORCID client_credentials 通过；GitHub 新 secret 通过）。新值只放本机 `%APPDATA%\yinmai-demo\oauth.json`，不进仓库。
 - 文库落盘加密优先用系统 DPAPI / 钥匙串（Electron safeStorage，前缀 `S2`），不可用时回退原生 RC4 流。
 - CI 会检查 `demo/oauth.json` 里没有 secret。
 
