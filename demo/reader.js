@@ -486,7 +486,7 @@
     bt.style.display = has ? '' : 'none';
     bp.classList.toggle('on', has && R.zhMode === 'pdf');
     bt.classList.toggle('on', has && R.zhMode === 'text');
-    fb.style.display = (has && R.zhMode === 'text') ? 'inline-flex' : 'none';
+    fb.style.display = has ? 'inline-flex' : 'none';
     const zs = document.getElementById('ymrdrZhSave');
     if (zs) zs.style.display = has ? '' : 'none';
     const fv = document.getElementById('ymrdrFsVal');
@@ -544,6 +544,14 @@
     try { localStorage.setItem('ym_rdr_fs', String(R.fs)); } catch (e) {}
     const fv = document.getElementById('ymrdrFsVal');
     if (fv) fv.textContent = R.fs + 'px';
+    // 在「译文PDF」模式下调字号 → 自动切到译文文本，立刻看到效果
+    if (R.hasZh && R.zhMode !== 'text') {
+      R.zhMode = 'text';
+      if (!R.compare) { R.compare = true; const bc = document.getElementById('ymrdrCmp'); if (bc) bc.classList.add('on'); }
+      layout();
+      setTimeout(() => { const el2 = document.getElementById('ymrdrTxt'); if (el2) el2.style.fontSize = R.fs + 'px'; status(); }, 120);
+      return;
+    }
     const el = document.getElementById('ymrdrTxt');
     if (el) el.style.fontSize = R.fs + 'px';
     status();

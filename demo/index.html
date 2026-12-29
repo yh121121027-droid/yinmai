@@ -3243,6 +3243,10 @@ function applyUiZoom(){
 function setUiZoom(v){
   try{ localStorage.setItem('ym_uiz', String(v)); }catch(e){}
   applyUiZoom();
+  // 立刻把按像素画好的界面重排一遍（领域球图 / 文章图谱），不用等重开
+  try{ if(document.getElementById('fieldview') && document.getElementById('fieldview').style.display !== 'none') drawFieldMap(); }catch(e){}
+  try{ if(document.getElementById('app') && document.getElementById('app').style.display !== 'none') rebuildGraph(); }catch(e){}
+  try{ toast('界面字号：' + Math.round(curUiZoom() * 100) + '%'); }catch(e){}
 }
 try{ applyUiZoom(); }catch(e){}
 /* ==================== 设置（微信风格：分组列表 + 二级页） ==================== */
