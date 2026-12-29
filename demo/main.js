@@ -250,6 +250,21 @@ ipcMain.handle('file:download', async (_e, payload) => {
 ipcMain.handle('file:reveal', (_e, p) => { try { shell.showItemInFolder(String(p)); return true; } catch (e) { return false; } });
 
 // ---------- 左侧 PDF 预览取字节 ----------
+// 译文 PDF「另存到…」：让用户自选保存位置（默认给出原文件名）
+ipcMain.handle('file:savepdfas', async (_e, payload) => {
+  try {
+    const q = payload || {};
+    const src = String(q.src || '');
+    if (!src || !fs.existsSync(src)) return { ok: false, error: '找不到译文文件：' + src };
+    const win = BrowserWindow.getFocusedWindow();
+    const def = q.name || path.basename(src);
+    const r = win ? await dialog.showSaveDialog(win, { defaultPath: def, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+                  : await dialog.showSaveDialog({ defaultPath: def, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    if (path.resolve(r.filePath) !== path.resolve(src)) fs.copyFileSync(src, r.filePath);
+    return { ok: true, path: r.filePath };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
 ipcMain.handle('file:read', async (_e, p) => {
   try { const b = fs.readFileSync(String(p)); return { ok: true, data: new Uint8Array(b) }; }
   catch (e) { return { ok: false, error: String((e && e.message) || e) }; }

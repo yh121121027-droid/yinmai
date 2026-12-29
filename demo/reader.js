@@ -122,6 +122,8 @@
       undo: [],
       busyTr: false,
       onTranslate: (typeof o.onTranslate === 'function') ? o.onTranslate : null,
+      zhPath: (o.zh && o.zh.path) ? o.zh.path : '',
+      preferZh: !!o.preferZh,
       fs: (function(){ try { const v = parseInt(localStorage.getItem('ym_rdr_fs') || '15', 10); return (v >= 11 && v <= 28) ? v : 15; } catch (e) { return 15; } })(),
     };
     buildDOM();
@@ -157,7 +159,7 @@
     btnCmp.disabled = !(R.hasZh || R.onTranslate);
     btnCmp.title = R.hasZh ? '原文与译文并排对照' : (R.onTranslate ? '还没有译文：点这里现场整篇翻译并并排对照' : '这篇还没有译文 PDF');
     paintZhMode();
-    if (R.hasZh && o.compare !== false) setCompare(true);
+    if (R.hasZh && o.compare !== false) { if (R.preferZh) R.zhMode = 'text'; setCompare(true); }
     else layout();
     // 恢复上次这个窗口的缩放 / 双语模式 / 字号
     try {
@@ -205,6 +207,7 @@
       + '<span class="rdrTtl" id="ymrdrTitle"></span>'
       + '<button id="ymrdrUndo" title="撤销上一步批注/高亮改动">↶ 撤销</button>'
       + '<button id="ymrdrSave" title="保存批注、缩放、字号">💾 保存</button>'
+      + '<button id="ymrdrZhSave" title="把译文 PDF 另存到自选位置" style="display:none">⬇ 另存译文…</button>'
       + '<button id="ymrdrZoomOut" title="缩小 (Ctrl+滚轮 / -)">−</button>'
       + '<span id="ymrdrZoomPct" style="min-width:38px;text-align:center">100%</span>'
       + '<button id="ymrdrZoomIn" title="放大 (Ctrl+滚轮 / =)">+</button>'
@@ -274,6 +277,17 @@
     document.getElementById('ymrdrBack').onclick = () => close();
     document.getElementById('ymrdrUndo').onclick = () => undoAnn();
     document.getElementById('ymrdrSave').onclick = () => saveAll();
+    document.getElementById('ymrdrZhSave').onclick = async () => {
+      if (!R) return;
+      if (!R.zhPath) { try { tip('这个译文只有 PDF 缓存，没有文件路径'); } catch (e) {} return; }
+      try {
+        if (window.ymFile && window.ymFile.savePdfAs) {
+          const r = await window.ymFile.savePdfAs({ src: R.zhPath, name: '译文-' + (R.title || 'paper').slice(0, 50).replace(/[\/:*?"<>|]+/g, '_') + '.pdf' });
+          if (r && r.ok) { try { tip('译文已另存到：' + r.path); } catch (e) {} }
+          else if (r && r.error) try { tip('另存失败：' + r.error); } catch (e) {}
+        } else try { tip('这个版本没有另存通道'); } catch (e) {}
+      } catch (e) { try { tip('另存失败：' + ((e && e.message) || e)); } catch (e2) {} }
+    };
     document.getElementById('ymrdrZoomIn').onclick = () => stepZoom(1);
     document.getElementById('ymrdrZoomOut').onclick = () => stepZoom(-1);
     document.getElementById('ymrdrZoomFit').onclick = () => { R.zoom = 1; applyZoom(); };
@@ -291,6 +305,7 @@
         const zb = await bytesOf({ path: zsrc });
         if (!zb) { status('译文文件读不出来：' + zsrc); return; }
         R.zhText = null;
+        R.zhPath = zsrc;
         R.cols.R = await makeCol('R', zb);
         R.hasZh = true;
         const btn = document.getElementById('ymrdrCmp');
@@ -472,6 +487,8 @@
     bp.classList.toggle('on', has && R.zhMode === 'pdf');
     bt.classList.toggle('on', has && R.zhMode === 'text');
     fb.style.display = (has && R.zhMode === 'text') ? 'inline-flex' : 'none';
+    const zs = document.getElementById('ymrdrZhSave');
+    if (zs) zs.style.display = has ? '' : 'none';
     const fv = document.getElementById('ymrdrFsVal');
     if (fv) fv.textContent = R.fs + 'px';
   }

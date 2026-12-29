@@ -1316,20 +1316,23 @@ async function aiTranslate(w){
   }catch(e){ if(box) box.textContent = '翻译失败：' + ((e && e.message) || e); }
   finally { w._zhBusy = 0; }
 }
-function openReaderForWork(w){
+function openReaderForWork(w, opt){
   if(!w) return;
-  const g = byId.get(w.i) || {};
+  let g = byId.get(w.i);
+  if(!g){ g = w; try{ if(w.i) byId.set(w.i, w); }catch(e){} }
   const pdfLocal = w.pdfLocal || g.pdfLocal || '';
   const pdf = w.pdf || g.pdf || '';
   const zhpdf = w.zhpdf || g.zhpdf || '';
   if(!pdfLocal && !pdf && !zhpdf){ try{ toast('这篇没有可读的 PDF（原文/译文都没有）'); }catch(_){} return; }
   if(!(window.YMReader && window.YMReader.open)){ try{ toast('阅读器模块没加载'); }catch(_){} return; }
+  const preferZh = !!(opt && opt.preferZh);
   window.YMReader.open({
     id: w.i || ('local' + Date.now()),
     title: (w.t || '未命名').slice(0, 70),
     orig: (pdfLocal || pdf) ? { path: pdfLocal || '', url: pdf || '' } : null,
     zh: zhpdf ? { path: zhpdf } : null,
     compare: !!zhpdf,
+    preferZh: !!(preferZh && zhpdf),
     onTranslate: async () => {
       const g0 = byId.get(w.i) || g || w;
       if (!g0) return null;
@@ -1340,8 +1343,28 @@ function openReaderForWork(w){
     },
   });
 }
+
+/* 译文落库：把「我的文库」里同一篇的 zh/zhpdf 全部补上，再放一份进「译文」库 */
+function syncZhToLibs(w){
+  if(!w || !w.i) return 0;
+  let hit = 0;
+  (LIBS || []).forEach(L => {
+    (L.works || []).forEach(x => {
+      if(x.i !== w.i) return;
+      if(w.zh) x.zh = w.zh;
+      if(w.zhpdf) x.zhpdf = w.zhpdf;
+      if(w.pdf && !x.pdf) x.pdf = w.pdf;
+      if(w.pdfLocal && !x.pdfLocal) x.pdfLocal = w.pdfLocal;
+      hit++;
+    });
+  });
+  if(hit){ try{ saveLibs(); }catch(e){} }
+  try{ if(document.getElementById('libview') && document.getElementById('libview').style.display === 'flex'){ renderLibList(); renderLibMain(); } }catch(e){}
+  return hit;
+}
 function libPutZh(w){
   if(!w || (!w.zh && !w.zhpdf)) return;
+  syncZhToLibs(w);
   let L = LIBS.find(l => l.name === '译文');
   if(!L){ L = libCreate('译文'); }
   const ex = (L.works || []).find(x => x.i === w.i);
@@ -1392,7 +1415,7 @@ async function autoZhPdf(w){
     + '<h2>中文译文（机翻，仅供参考）</h2><div>' + esc(w.zh).replace(/\n+/g, '</p><p>') + '</div>'
     + (w.a ? '<h2>原文摘要</h2><div style="color:#444">' + esc(w.a) + '</div>' : ''));
   const r = await saveTransPdf(w, html, '摘要译文');
-  if(r && r.ok){ w.zhpdf = r.path; if(state.sel === w.i) renderDetail(); try{ toast('译文 PDF 已存：' + r.path); }catch(_){} libPutZh(w); }
+  if(r && r.ok){ w.zhpdf = r.path; if(state.sel === w.i) renderDetail(); try{ toast('译文 PDF 已存：' + r.path); }catch(_){} libPutZh(w); syncZhToLibs(w); }
   return r;
 }
 async function pdfOcrPages(u8, maxPages, onProg){
@@ -1524,6 +1547,8 @@ async function pdfFullTranslate(w){
     if(r2 && r2.ok){
       w.zhpdf = r2.path;
       libPutZh(w);
+      syncZhToLibs(w);
+      try{ if(state.sel === w.i) renderDetail(); }catch(e){}
       say('全文译文已存：' + r2.path);
       if(state.sel === w.i) renderDetail();
       try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
@@ -3717,10 +3742,11 @@ function renderLibMain(){
   document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
   const box = document.getElementById('lvworks');
   box.innerHTML = L.works.length ? L.works.map(w =>
-      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + '</div></div><button class="lvdelw" data-read="' + w.i + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+      '<div class="lvw" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + (w.zhpdf ? ' · <span style="color:#1F6FD0">译文✓</span>' : '') + '</div></div><button class="lvdelw" data-zhview="' + w.i + '" title="查看译文（没有就现场翻译）">看译文</button><button class="lvdelw" data-read="' + w.i + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
   box.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.read); if(w0) openReaderForWork(w0); });
+  box.querySelectorAll('[data-zhview]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.zhview); if(w0) openReaderForWork(w0, { preferZh: true }); });
   box.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.tr); if(w0) { try{ toast('开始全文翻译：' + (w0.t || '').slice(0, 30)); }catch(_){} pdfFullTranslate(w0); } });
   box.querySelectorAll('.lvw').forEach(el => el.ondblclick = () => openLibGraph(L.id, el.dataset.i));
   computeLibSims(L);
