@@ -3437,7 +3437,7 @@ function showUpdatePrompt(r){
   d = document.createElement('div');
   d.id = 'updDlg';
   d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.42);display:flex;align-items:center;justify-content:center;z-index:940';
-  const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
+  const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || null;
   const mb = a && a.size ? (' · ' + Math.round(a.size / 1048576) + ' MB') : '';
   d.innerHTML = '<div style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:18px 20px 14px;width:390px;max-width:92vw;box-shadow:0 10px 40px rgba(0,0,0,.32)">'
     + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">🎉 发现新版本 v' + esc(lat) + '</div>'
@@ -3455,8 +3455,9 @@ function showUpdatePrompt(r){
 }
 async function doUpdateInstall(r){
   try{
-    const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name)) || (r.assets || [])[0];
-    if(!a){ if(r.url) window.ymOAuth.open(r.url); return; }
+    const a = (r.assets || []).find(x => /\.exe$/i.test(x.name) && !/portable/i.test(x.name));
+    if(!a){ toast('这个版本的发布页还没传安装包，先打开发布页手动下载'); if(r.url) window.ymOAuth.open(r.url); return; }
+    if(a.size && a.size < 1048576){ toast('安装包还没传完（' + a.size + ' 字节），稍等几分钟再试'); return; }
     toast('开始下载更新 v' + r.latest + ((a.size || 0) > 0 ? '（' + Math.round(a.size / 1048576) + ' MB）' : '') + '…');
     try{ if(window.ymApp && window.ymApp.onUpdateProgress){ window.ymApp.onUpdateProgress(p => updProgSet(p)); updProgShow(); } }catch(_){}
     let dr = { ok:false, error:'没带下载通道' };
