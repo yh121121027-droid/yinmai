@@ -535,7 +535,8 @@
       const vp0 = page.getViewport({ scale: 1 });
       const sc = col.pageW / vp0.width;
       const vp = page.getViewport({ scale: sc });
-      const dpr = col.pageW > 760 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+      let dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (col.pageW * dpr > 3200) dpr = Math.max(1, 3200 / col.pageW); // 高分屏按实际像素画，只封顶总像素防爆内存
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.floor(vp.width * dpr));
       cv.height = Math.max(1, Math.floor(vp.height * dpr));
@@ -550,9 +551,24 @@
       const tipEl = rec.el.querySelector('.rdrPgTip');
       if (tipEl) tipEl.remove();
       paintOverlay(col, rec);
+      trimRendered(col);
     } catch (e) {
       rec.rendering = false;
     }
+  }
+
+  function trimRendered(col) {
+    // 只留离视口最近的 8 张已渲染页，其余释放回占位（滚回来再画），避免高倍缩放吃爆内存
+    const rendered = col.pages.filter(p => p.rendered);
+    if (rendered.length <= 8) return;
+    const mid = col.sc.scrollTop + col.sc.clientHeight / 2;
+    rendered.sort((a, b) => Math.abs((a.el.offsetTop + a.el.offsetHeight / 2) - mid) - Math.abs((b.el.offsetTop + b.el.offsetHeight / 2) - mid));
+    rendered.slice(8).forEach(rec => {
+      rec.rendered = false; rec.rendering = false;
+      try { const cv = rec.el.querySelector('canvas'); if (cv) cv.remove(); } catch (e) {}
+      rec.el.classList.add('need');
+      try { if (col.io) { col.io.unobserve(rec.el); col.io.observe(rec.el); } } catch (e) {}
+    });
   }
 
   function onScroll(side) {

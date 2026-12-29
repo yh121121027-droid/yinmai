@@ -10,7 +10,7 @@ FPS = 30
 DUR = 3.0
 N = int(round(FPS * DUR))
 
-SRC = r"D:\Users\ALIENWARE\Desktop\引脉\demo\icon.png"
+SRC = r"D:\Hermes\cache\scratch\yinmai_anim\icon_dark.png"
 OUT = r"D:\Hermes\cache\scratch\yinmai_anim\frames_dark"
 os.makedirs(OUT, exist_ok=True)
 
@@ -64,7 +64,7 @@ def make_card(w=CARD_W, h=CARD_H, rot_nodes=True):
     sh = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     ds = ImageDraw.Draw(sh)
     ds.rounded_rectangle([(pad + 2) * SS, (pad + 9) * SS, (pad + w - 2) * SS, (pad + h + 9) * SS],
-                         radius=16 * SS, fill=(0, 0, 0, 160))
+                         radius=16 * SS, fill=(24, 52, 96, 105))
     sh = sh.filter(ImageFilter.GaussianBlur(11 * SS))
     img.alpha_composite(sh)
 
@@ -116,14 +116,7 @@ CARD_CX = CARD.size[0] / 2.0
 CARD_CY = CARD.size[1] / 2.0
 
 # ---------------------------------------------------------------- icon
-_IC0 = Image.open(SRC).convert("RGBA")
-_IS = int(round(W * 0.80))
-_ICON_S = _IC0.resize((_IS, _IS), Image.LANCZOS)
-_mask = Image.new("L", (_IS, _IS), 0)
-ImageDraw.Draw(_mask).rounded_rectangle([0, 0, _IS, _IS], radius=int(_IS * 0.21), fill=255)
-_ICON_S.putalpha(_mask)
-ICON = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-ICON.alpha_composite(_ICON_S, ((W - _IS) // 2, (W - _IS) // 2))
+ICON = Image.open(SRC).convert("RGBA").resize((W, W), Image.LANCZOS)
 
 def paste_sprite(canvas, sp, cx, cy, angle, scale, alpha=1.0):
     if alpha <= 0.002 or scale <= 0.01:
@@ -186,7 +179,7 @@ CUES = {
 
 # ---------------------------------------------------------------- render
 def frame(t):
-    canvas = Image.new("RGBA", (W, W), (13, 16, 21, 255))
+    canvas = Image.new("RGBA", (W, W), (0, 0, 0, 255))
 
     # 光晕（入场）
     halo_a = 0.0
@@ -200,17 +193,9 @@ def frame(t):
         dg = ImageDraw.Draw(gl)
         rr = 470 * SS
         dg.ellipse([W / 2 - rr, W / 2 - rr, W / 2 + rr, W / 2 + rr],
-                   fill=(34, 82, 156, int(255 * halo_a)))
+                   fill=(28, 60, 120, int(255 * halo_a * 0.7)))
         gl = gl.filter(ImageFilter.GaussianBlur(70 * SS))
         canvas.alpha_composite(gl)
-
-    # 图标背后的蓝光晕（深色主题）
-    _gl2 = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    _dg2 = ImageDraw.Draw(_gl2)
-    _r2 = int(430 * SS)
-    _dg2.ellipse([W / 2 - _r2, W / 2 - _r2, W / 2 + _r2, W / 2 + _r2], fill=(36, 96, 190, 80))
-    _gl2 = _gl2.filter(ImageFilter.GaussianBlur(60 * SS))
-    canvas.alpha_composite(_gl2)
 
     # 图标入场
     if t < 0.44:
@@ -220,7 +205,7 @@ def frame(t):
         al = 0.45 + 0.55 * cl(t / 0.12)
         paste_sprite(canvas, ICON, DS / 2, DS / 2, ang, sc, al)
     else:
-        paste_sprite(canvas, ICON, DS / 2, DS / 2, 0.0, 1.0, 1.0)
+        canvas.alpha_composite(ICON)
 
     # 卡片
     for c in CARDS:
