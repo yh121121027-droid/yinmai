@@ -4,8 +4,7 @@
   "description": "引脉 · 文献关系图谱 Demo（桌面版）",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "postinstall": "node node_modules/electron/install.js"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -80,5 +79,9 @@
     "tar": "^8.0.2",
     "minimatch": "^11.0.8",
     "semver": "^7.8.6"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yh121121027-droid/yinmai.git"
   }
 }
