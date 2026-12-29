@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, ipcMain, net, dialog, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, net, dialog, session, safeStorage } = require('electron');
 const oauth = require('./oauth');
 // 让 OAuth 的 HTTP 走 Chromium 网络栈（会用系统代理，GitHub 才连得上）
 try { oauth.setFetch((u, opt) => net.fetch(u, opt)); } catch (e) {}
@@ -139,14 +139,23 @@ ipcMain.handle('auth:verify', (_e, { pw, salt, hash }) => {
   const r = runNative(['verify', String(pw || ''), String(salt || ''), String(hash || ''), '120000']);
   return { ok: r.code === 0 };
 });
-ipcMain.on('auth:seal', (e, txt) => {
-  const r = runNative(['seal', String(txt == null ? '' : txt), devKey()]);
-  e.returnValue = r.code === 0 ? r.out : '';
-});
-ipcMain.on('auth:open', (e, hex) => {
-  const r = runNative(['open', String(hex || ''), devKey()]);
-  e.returnValue = r.code === 0 ? r.out : '';
-});
+// 落盘加密：优先系统钥匙串/DPAPI（Electron safeStorage），不可用时退回原生 RC4 流
+function sealStr(txt){
+  const t = String(txt == null ? '' : txt);
+  try { if (safeStorage.isEncryptionAvailable()) return 'S2' + safeStorage.encryptString(t).toString('base64'); } catch (e) {}
+  const r = runNative(['seal', t, devKey()]);
+  return r.code === 0 ? r.out : '';
+}
+function openStr(hex){
+  const s = String(hex || '');
+  if (s.slice(0, 2) === 'S2') {
+    try { return safeStorage.decryptString(Buffer.from(s.slice(2), 'base64')); } catch (e) { return ''; }
+  }
+  const r = runNative(['open', s, devKey()]);
+  return r.code === 0 ? r.out : '';
+}
+ipcMain.on('auth:seal', (e, txt) => { e.returnValue = sealStr(txt); });
+ipcMain.on('auth:open', (e, hex) => { e.returnValue = openStr(hex); });
 
 // ---------- oauth.json 配置（放到安装目录 / %APPDATA%\引脉 / 程序目录 均可） ----------
 ipcMain.handle('oauth:config', () => {
@@ -401,8 +410,21 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
     if (buf.length < 1024 * 1024) return { ok: false, error: '文件不对（' + buf.length + ' 字节）' };
     if (buf.length > 600 * 1024 * 1024) return { ok: false, error: '更新包太大（>600MB）' };
     if (buf.slice(0, 2).toString() !== 'MZ') return { ok: false, error: '不是 Windows 安装包' };
+    // SHA-256：同目录同名 .sha256（有就强制校验，没有就标 unverified）
+    let verified = false;
+    try {
+      const sr = await _fetchT(u + '.sha256', { headers: { 'User-Agent': 'Mozilla/5.0' } }, 20000);
+      if (sr.ok) {
+        const m = String(await sr.text()).match(/[0-9a-f]{64}/i);
+        if (m) {
+          const got = crypto.createHash('sha256').update(buf).digest('hex');
+          if (got !== m[0].toLowerCase()) return { ok: false, error: 'SHA-256 不匹配，安装包可能被篡改（已丢弃）' };
+          verified = true;
+        }
+      }
+    } catch (e) {}
     fs.writeFileSync(fp, buf);
-    return { ok: true, path: fp, bytes: buf.length };
+    return { ok: true, path: fp, bytes: buf.length, verified };
   } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '下载超时' : String((e && e.message) || e) }; }
 });
 ipcMain.handle('app:runInstaller', async (_e, p) => {

@@ -1,10 +1,10 @@
 {
-  "orcid": {
-    "id": "APP-M36MNXA40VFC2MVX",
-    "secret": "literal:***REMOVED***"
-  },
   "github": {
     "id": "Ov23li8Db2Bh8ZxRwGsv",
-    "secret": "literal:***REMOVED***"
+    "secret": ""
+  },
+  "orcid": {
+    "id": "APP-M36MNXA40VFC2MVX",
+    "secret": ""
   }
 }

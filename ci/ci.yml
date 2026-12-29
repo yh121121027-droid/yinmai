@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint-and-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 语法检查
+        run: |
+          node --check demo/main.js
+          node --check demo/preload.js
+          node --check demo/oauth.js
+      - name: 禁止把 OAuth secret 提交进仓库
+        run: |
+          node -e "
+            const fs=require('fs');
+            const j=JSON.parse(fs.readFileSync('demo/oauth.json','utf8'));
+            const bad=[];
+            for (const k of ['github','orcid']) {
+              const s=(j[k]||{}).secret||'';
+              if (String(s).trim()) bad.push(k);
+            }
+            if (bad.length) { console.error('oauth.json 里含 secret: '+bad.join(',')); process.exit(1); }
+            console.log('oauth.json 无 secret ✓');
+          "
+      - name: 检查没有把大文件/密钥误带进补丁
+        run: |
+          git ls-files | grep -E '\.pfx$|\.p12$|\.env$' && echo '发现不该提交的文件' && exit 1 || echo 'ok'
+
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安装依赖
+        working-directory: demo
+        run: npm install --no-audit --no-fund
+      - name: 自检（verify_all）
+        working-directory: demo
+        shell: bash
+        env:
+          YM_NO_BROWSER: '1'
+          YM_EVAL_FILE: 'tests/verify_all.js'
+        run: |
+          ./node_modules/electron/dist/electron.exe . 2>&1 | tee out.log
+          grep -a "EVAL_RESULT" out.log

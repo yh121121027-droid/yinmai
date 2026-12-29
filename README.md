@@ -92,3 +92,18 @@
 ## 许可证
 
 AGPL-3.0（见 LICENSE）。
+
+## 安全说明（必读）
+
+- 本仓库不再包含任何 OAuth Client Secret：`demo/oauth.json` 只保留公开的 GitHub / ORCID **Client ID**。
+  - GitHub 登录默认走设备码流程（只看 Client ID，不需要 secret）。
+  - ORCID 需要 Client Secret：把带 secret 的 `oauth.json` 放在 `%APPDATA%\引脉\oauth.json`（或 `demo/oauth.local.json`，已在 .gitignore 中），重启生效；也可在登录框里直接填。
+- ⚠️ 历史版本曾误提交真实 secret：请到 GitHub (Settings → Developer settings → OAuth Apps → Reset client secret) 与 ORCID 开发者后台**轮换**；再用 `git filter-repo --path demo/oauth.json --invert-paths` 清理历史（或接受旧值已失效即可）。
+- 文库落盘加密优先用系统 DPAPI / 钥匙串（Electron safeStorage，前缀 `S2`），不可用时回退原生 RC4 流。
+- CI 会检查 `demo/oauth.json` 里没有 secret。
+
+## 自动更新与校验
+
+- 顶栏「更新」或启动 6 秒后静默检查；发现新版本 → 下载安装包到 `下载\引脉更新\` → 启动安装器。
+- Release 附件附带同名 `.sha256`；下载完成后应用会拉取并比对，不一致直接丢包报错。
+- 本地生成校验：`certutil -hashfile yinmai-0.1.0-setup.exe SHA256`

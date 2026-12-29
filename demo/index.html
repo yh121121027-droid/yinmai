@@ -440,6 +440,9 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
       <button id="lv_upd" class="fmbtn" title="检查更新">更新</button>
       <button class="fmbtn themebtn">配色·白</button>
       <button class="fmbtn schemebtn">色系</button>
+      <button id="lvbackup" class="fmbtn" title="导出全部文库为 JSON 备份">备份</button>
+      <button id="lvrestore" class="fmbtn" title="从备份 JSON 恢复文库">恢复</button>
+      <input type="file" id="lvrestoref" accept=".json,application/json" style="display:none"/>
       <button id="lvclose" class="fmbtn">返回</button>
     </span>
   </div>
@@ -1306,6 +1309,17 @@ async function pdfReadAllPages(u8){
   }
   return out;
 }
+function _trKey(s){ let h = 5381; for(let i = 0; i < s.length; i++){ h = ((h << 5) + h + s.charCodeAt(i)) | 0; } return 'k' + (h >>> 0).toString(36) + '_' + s.length; }
+function _trCacheAll(){ try{ return JSON.parse(localStorage.getItem('ym_tr_cache') || '{}') || {}; }catch(e){ return {}; } }
+function _trCacheGet(t){ try{ const c = _trCacheAll()[_trKey(t)]; return (c && c.v) ? c.v : ''; }catch(e){ return ''; } }
+function _trCachePut(t, v){
+  try{
+    const all = _trCacheAll(); all[_trKey(t)] = { v: String(v || ''), at: Date.now() };
+    const ks = Object.keys(all);
+    if(ks.length > 120){ ks.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)); ks.slice(0, ks.length - 120).forEach(k => delete all[k]); }
+    localStorage.setItem('ym_tr_cache', JSON.stringify(all));
+  }catch(e){}
+}
 async function pdfFullTranslate(w){
   const box = document.getElementById('transmsg');
   const say = t => { if(box) box.textContent = t; };
@@ -1339,6 +1353,8 @@ async function pdfFullTranslate(w){
     let failN = 0;
     for(let i = 0; i < chunks.length; i++){
       say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' …');
+      const _hit = _trCacheGet(chunks[i].t);
+      if(_hit){ out.push({ p: chunks[i].p, t: _hit }); continue; }
       let r = null;
       for(let att = 0; att < 3 && !(r && r.ok); att++){
         if(att) await new Promise(res => setTimeout(res, 1200 * att));
@@ -1355,7 +1371,9 @@ async function pdfFullTranslate(w){
         if(failN >= 4) throw new Error('连续 4 段翻译失败：' + ((r && r.error) || ''));
         continue;
       }
-      out.push({ p: chunks[i].p, t: String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '') });
+      const _zh = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
+      _trCachePut(chunks[i].t, _zh);
+      out.push({ p: chunks[i].p, t: _zh });
     }
     say('生成译文 PDF…');
     let body = transBodyHead(w);
@@ -1669,6 +1687,9 @@ function showLoginStep2(mode){
   document.getElementById('oaId').value = cfg.id || '';
   document.getElementById('oaSec').value = cfg.secret || '';
   document.getElementById('oaDesc').innerHTML = '';
+  if(mode === 'orcid' && !cfg.secret){
+    document.getElementById('oaDesc').innerHTML = 'ORCID 需要 Client Secret：在 <code>%APPDATA%\\引脉\\oauth.json</code> 里写 <code>{"orcid":{"id":"APP-…","secret":"…"}}</code>（重启生效），或直接在下面填。GitHub 不需要 secret，留空即走设备码。';
+  }
   document.getElementById('oaGo').textContent = (mode === 'orcid') ? '用 ORCID 授权登录' : '用 GitHub 授权登录';
   document.getElementById('oaSec').placeholder = (mode === 'orcid') ? 'Client Secret' : 'Client Secret（可留空 → 走设备码）';
   if(oaReady(mode)) setTimeout(() => { if(_loginMode === mode) doOAuth(); }, 60);
@@ -1988,9 +2009,12 @@ function oaCacheFlush(){
   if(!_oaCacheDirty) return;
   _oaCacheDirty = false;
   const ids = Object.keys(OA_CACHE);
-  if(ids.length > 4000){
-    ids.sort((a, b) => (OA_CACHE[a]._t || 0) - (OA_CACHE[b]._t || 0));
-    ids.slice(0, ids.length - 4000).forEach(k => delete OA_CACHE[k]);
+  const _now = Date.now(), _maxAge = 45 * 86400 * 1000;
+  ids.forEach(k => { if(_now - (OA_CACHE[k]._t || 0) > _maxAge) delete OA_CACHE[k]; });
+  const ids2 = Object.keys(OA_CACHE);
+  if(ids2.length > 4000){
+    ids2.sort((a, b) => (OA_CACHE[a]._t || 0) - (OA_CACHE[b]._t || 0));
+    ids2.slice(0, ids2.length - 4000).forEach(k => delete OA_CACHE[k]);
   }
   try{
     if(window.ymOaCache) window.ymOaCache.save(OA_CACHE);
@@ -2004,7 +2028,10 @@ function oaCacheReset(){
 function oaToastErr(e){ const m = (e && e.message) || String(e); console.log('OA', m); try{ if(String(m).indexOf('429') >= 0 || String(m).indexOf('额度') >= 0) toast('OpenAlex 今天的共享额度用完了：点右上角「Key」用邮箱领一个免费 Key'); else toast('联网：' + m); }catch(_){} }
 async function oaGet(path){
   const k = oaKey();
-  const u = OA_BASE + path + (k ? ((path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(k)) : '');
+  const _em = (state && state.user && state.user.email) || '';
+  const _pol = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(_em) ? ('mailto=' + encodeURIComponent(_em)) : '';
+  let u = OA_BASE + path + (k ? ((path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(k)) : '');
+  if(_pol) u += (u.indexOf('?') >= 0 ? '&' : '?') + _pol;
   const _ac = new AbortController();
   const _tm = setTimeout(() => { try { _ac.abort(); } catch(_) {} }, 20000);
   let r;
@@ -2274,7 +2301,7 @@ document.getElementById('fvupd').onclick = () => checkUpdate(false);
 function curTheme(){ try{ return localStorage.getItem('ym_theme') === 'dark' ? 'dark' : 'light'; }catch(e){ return 'light'; } }
 function applyTheme(t){
   document.documentElement.setAttribute('data-theme', t);
-  try{ localStorage.setItem('ym_theme', t); if(!localStorage.getItem('ym_scheme')) _scheme = (t === 'dark' ? 'slate' : 'blue'); }catch(e){}
+  try{ localStorage.setItem('ym_theme', t); if(!localStorage.getItem('ym_scheme')) _scheme = 'slate'; }catch(e){}
   document.querySelectorAll('.themebtn').forEach(b => { b.textContent = (t === 'dark' ? '配色·黑' : '配色·白'); });
   try{ if(document.getElementById('fieldview').style.display !== 'none') drawFieldMap(); }catch(e){}
   try{ if(document.getElementById('app').style.display !== 'none') rebuildGraph(); }catch(e){}
@@ -2285,6 +2312,15 @@ document.querySelectorAll('.schemebtn').forEach(b => b.onclick = () => schemeDlg
 applyTheme(curTheme());
 try{ _schemeLegend(); }catch(e){}
 setTimeout(() => { checkUpdate(true); }, 6000);
+document.addEventListener('keydown', e => {
+  const tg = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
+  if(e.key === '/' && !['input', 'textarea', 'select'].includes(tg)){
+    const q = document.getElementById('q'); if(q){ e.preventDefault(); q.focus(); }
+  }
+  if(e.key === 'Escape'){
+    ['keydlg', 'aidlg', 'pwdmain', 'schemepop'].forEach(id => { const el = document.getElementById(id); if(el) el.remove(); });
+  }
+});
 fvSyncOnlineBtn();
 oaCacheLoad().catch(() => {});
 
@@ -2692,6 +2728,35 @@ function drawLibMap(L){
   });
 }
 
+document.getElementById('lvbackup').onclick = async () => {
+  try{
+    const payload = { v: 1, at: new Date().toISOString(), app: 'yinmai', libs: LIBS };
+    const r = window.ymFile && window.ymFile.save
+      ? await window.ymFile.save({ name: '引脉文库备份.json', filters: [{ name: 'JSON', extensions: ['json'] }], text: JSON.stringify(payload, null, 1) })
+      : { ok: false, error: '没带保存通道' };
+    toast(r && r.ok ? ('已备份 ' + LIBS.length + ' 个文库 → ' + r.path) : ('备份失败：' + ((r && r.error) || '取消')));
+  }catch(e){ toast('备份失败：' + ((e && e.message) || e)); }
+};
+document.getElementById('lvrestore').onclick = () => { const f = document.getElementById('lvrestoref'); if(f){ f.value = ''; f.click(); } };
+document.getElementById('lvrestoref').onchange = async (ev) => {
+  try{
+    const f = ev.target && ev.target.files && ev.target.files[0];
+    if(!f) return;
+    const txt = await f.text();
+    const j = JSON.parse(txt);
+    const libs = Array.isArray(j) ? j : (j && Array.isArray(j.libs) ? j.libs : null);
+    if(!libs || !libs.length){ toast('备份文件里没有文库'); return; }
+    const ok = window.confirm('从备份恢复 ' + libs.length + ' 个文库？\n点「确定」= 覆盖当前文库；点「取消」= 合并（保留现有，追加缺失）');
+    if(ok){
+      LIBS = libs; libSel = LIBS.length ? LIBS[0].id : null;
+    } else {
+      const have = new Set(LIBS.map(x => x.id));
+      libs.forEach(l => { if(!have.has(l.id)) LIBS.push(l); });
+    }
+    saveLibs(); renderLibList(); renderLibMain();
+    toast('恢复完成：现在共 ' + LIBS.length + ' 个文库');
+  }catch(e){ toast('恢复失败：' + ((e && e.message) || e)); }
+};
 document.getElementById('btnlib').onclick = () => openLibView();
 document.getElementById('btnlib2').onclick = () => openLibView();
 document.getElementById('lvclose').onclick = () => closeLibView();
