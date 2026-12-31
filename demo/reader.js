@@ -35,6 +35,7 @@
   function saveAnn() {
     if (!R) return;
     try { localStorage.setItem(annKey(R.id), JSON.stringify(R.ann)); } catch (e) {}
+    try { window.dispatchEvent(new CustomEvent('ym-ann-changed', { detail: { id: R.id } })); } catch (e) {}
   }
 
   function injectCSS() {
@@ -95,6 +96,9 @@
       '.rdrTxtPg{margin-bottom:14px;border-bottom:1px dashed var(--line);padding-bottom:12px}',
       '.rdrTxtLbl{font-size:11px;color:var(--muted);margin-bottom:6px}',
       '.rdrTxtP{margin:0 0 .6em;text-align:justify;white-space:pre-wrap;word-break:break-word}',
+      '#ymrdrSelBtn{position:fixed;z-index:895;display:none;font:inherit;font-size:12px;padding:2px 7px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--afg,#fff);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}',
+      '#ymrdrTrPop{position:fixed;z-index:896;display:none;max-width:360px;max-height:44vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 26px rgba(0,0,0,.28);padding:8px 10px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--text)}',
+      '#ymrdrTrPop .h{font-size:11px;color:var(--muted);margin-bottom:4px}',
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -241,13 +245,16 @@
       + '<div id="ymrdrPanel"><div class="ph"><span>批注与高亮</span><span id="ymrdrPanelClose" style="cursor:pointer;color:var(--muted)">✕</span></div><div id="ymrdrList"></div></div>'
       + '</div>'
       + '<div id="ymrdrProg"><div class="lab"><span id="ymrdrProgTxt"></span><span id="ymrdrProgPct"></span></div><div class="bar"><div class="fill" id="ymrdrProgFill"></div></div></div>'
-      + '<div id="ymrdrStatus"></div>';
+      + '<div id="ymrdrStatus"></div>'
+      + '<button id="ymrdrSelBtn" title="翻译选中的词/句">译</button>'
+      + '<div id="ymrdrTrPop"></div>';
     document.body.appendChild(d);
 
     const ed = document.createElement('div');
     ed.id = 'ymrdrEdit';
     ed.innerHTML = '<div class="hint" id="ymrdrEditQ"></div><textarea id="ymrdrEditTx" placeholder="写点批注（可留空）…"></textarea>'
       + '<div class="row"><span id="ymrdrEditSw"></span><span style="flex:1"></span>'
+      + '<button id="ymrdrEditTr" title="把上面摘录的文字译成中文">译</button>'
       + '<button id="ymrdrEditDel">删除</button><button id="ymrdrEditCancel">取消</button><button class="pri" id="ymrdrEditSave">保存</button></div>';
     document.body.appendChild(ed);
 
@@ -256,6 +263,7 @@
       el.onclick = () => { R.color = el.dataset.c; paintColorChips(); };
     });
     paintColorChips();
+    bindTranslate();
     document.addEventListener('keydown', onKey);
     // 全文翻译进度条：轮询 window._trProg（index.html 的 pdfFullTranslate 写）
     if (window._ymrdrProgTimer) clearInterval(window._ymrdrProgTimer);
@@ -269,6 +277,93 @@
       if (pc) pc.textContent = (p.pct >= 100 || p.pct <= 0) ? '' : (p.pct + '%');
       if (fi) fi.style.width = Math.max(2, Math.min(100, p.pct)) + '%';
     }, 300);
+  }
+
+  /* ===================== 划词翻译 / 生词本 ===================== */
+  function _gloss() { try { return String(localStorage.getItem('ym_gloss') || '').trim(); } catch (e) { return ''; } }
+  async function _askAI(sys, user) {
+    try {
+      const c = (typeof aiCfg === 'function') ? aiCfg() : null;
+      if (!c || !c.base || !c.model) return { ok: false, error: '还没配 AI 接口：设置 → AI 翻译接口' };
+      if (!(window.ymAI && window.ymAI.chat)) return { ok: false, error: '这个版本没带 AI 通道' };
+      const r = await window.ymAI.chat({ base: c.base, key: c.key, model: c.model, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] });
+      if (r && r.ok) return { ok: true, text: String(r.text || '') };
+      return { ok: false, error: (r && r.error) || '接口没回' };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  }
+  function _wordSave(en, zh) {
+    try {
+      const arr = JSON.parse(localStorage.getItem('ym_words') || '[]') || [];
+      const k = String(en || '').slice(0, 300);
+      const i = arr.findIndex(x => x && x.en === k);
+      if (i >= 0) arr.splice(i, 1);
+      arr.push({ en: k, zh: String(zh || '').slice(0, 400), at: Date.now() });
+      while (arr.length > 200) arr.shift();
+      localStorage.setItem('ym_words', JSON.stringify(arr));
+    } catch (e) {}
+  }
+  function _popShow(html, x, y) {
+    const p = document.getElementById('ymrdrTrPop'); if (!p) return;
+    p.innerHTML = html; p.style.display = 'block';
+    p.style.left = Math.max(8, Math.min(window.innerWidth - 372, x)) + 'px';
+    p.style.top = Math.max(50, Math.min(window.innerHeight - 220, y)) + 'px';
+  }
+  function _popHide() { const p = document.getElementById('ymrdrTrPop'); if (p) p.style.display = 'none'; }
+  async function translateText(txt, x, y) {
+    const t = String(txt || '').trim().slice(0, 800);
+    if (!t) return;
+    const g = _gloss();
+    _popShow('<div class="h">翻译中…</div>' + esc(t.slice(0, 160)), x, y);
+    const r = await _askAI('你是学术英语助手。把用户给的片段（英文或中英混排）译成简体中文，并给出生词/术语的简明释义；只输出中文译文与释义，不要客套。'
+      + (g ? ('\n\n术语表（优先按此译法，原文=中文）：\n' + g.slice(0, 1500)) : ''), t);
+    if (r && r.ok) {
+      const out = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
+      _popShow('<div class="h">原文：' + esc(t.slice(0, 120)) + '</div>' + esc(out), x, y);
+      _wordSave(t, out);
+    } else {
+      _popShow('<div class="h">没译成：' + esc((r && r.error) || '未知原因') + '</div>' + esc(t.slice(0, 120)), x, y);
+    }
+  }
+  function bindTranslate() {
+    const btn = document.getElementById('ymrdrSelBtn');
+    if (btn) btn.onclick = () => {
+      const t = btn.dataset.txt || '';
+      const b = btn.getBoundingClientRect();
+      btn.style.display = 'none';
+      translateText(t, b.left - 40, b.top - 20);
+    };
+    const edTr = document.getElementById('ymrdrEditTr');
+    if (edTr) edTr.onclick = () => {
+      const q = (R && R.editTarget && R.editTarget.q) || '';
+      const b = edTr.getBoundingClientRect();
+      if (!q) { try { tip('这条没有摘录文字（先在「▭ 高亮」拖框选中区域，再点评注里的「译」）'); } catch (e) {} return; }
+      translateText(q, b.left - 120, b.bottom + 8);
+    };
+    if (window._ymrdrTrBound) return;
+    window._ymrdrTrBound = true;
+    document.addEventListener('mouseup', () => {
+      setTimeout(() => {
+        if (!R) return;
+        const bb = document.getElementById('ymrdrSelBtn');
+        if (!bb) return;
+        const sel = window.getSelection ? window.getSelection() : null;
+        const txt = sel ? String(sel.toString() || '').trim() : '';
+        if (!txt || txt.length < 2) { bb.style.display = 'none'; return; }
+        const node = sel.anchorNode && (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode);
+        if (!node || !node.closest || !node.closest('#ymrdr')) { bb.style.display = 'none'; return; }
+        try {
+          const rg = sel.getRangeAt(0).getBoundingClientRect();
+          bb.style.display = 'block';
+          bb.style.left = Math.max(8, Math.min(window.innerWidth - 46, rg.left + rg.width / 2 - 14)) + 'px';
+          bb.style.top = Math.max(56, rg.top - 30) + 'px';
+          bb.dataset.txt = txt.slice(0, 800);
+        } catch (e) { bb.style.display = 'none'; }
+      }, 10);
+    });
+    document.addEventListener('mousedown', e => {
+      const p = document.getElementById('ymrdrTrPop');
+      if (p && p.style.display === 'block' && !p.contains(e.target)) _popHide();
+    });
   }
 
   function paintColorChips() {

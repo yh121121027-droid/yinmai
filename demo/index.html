@@ -1033,6 +1033,7 @@ function renderDetail(){
   if(w && w.a === undefined){ if(w.oa) oaFillWork(w); else if(w.ab) ensureAbsLoaded(w); }
   try{ if(w && !w.oa && onlineMode() && /^W\d+$/.test(String(w.i || ''))) oaTopUpWork(w); }catch(e){}
   try{ if(w && onlineMode() && /^W\d+$/.test(String(w.i || ''))) oaFillCites(w); }catch(e){}
+  try{ if(w && onlineMode() && /^W\d+$/.test(String(w.i || ''))) oaFillAuthor(w); }catch(e){}
   bindDetail();
 }
 function overviewHTML(){
@@ -1058,7 +1059,21 @@ function workHTML(w){
   const sims = (w.s||[]).slice(0,5);
   const refs = (w.r||[]);
   const ces = (w.ce||[]);
-  const sameAu = w.au.length ? (authorWorks.get(w.au[0][0])||[]).filter(i=>i!==w.i).slice(0,8) : [];
+  let sameAu = w.au.length ? (authorWorks.get(w.au[0][0])||[]).filter(i=>i!==w.i).slice(0,8) : [];
+  if((w.sau || []).length){
+    const _sa = new Set(sameAu);
+    for(const id of w.sau){ if(id && id !== w.i && !_sa.has(id)){ sameAu.push(id); _sa.add(id); if(sameAu.length >= 15) break; } }
+  }
+  // 本文批注（阅读器写的 ym_ann_<id>）
+  let annCount = 0, annLines = [];
+  try{
+    const o = JSON.parse(localStorage.getItem('ym_ann_' + w.i) || '{}') || {};
+    const hs = Array.isArray(o.h) ? o.h : [], ns = Array.isArray(o.n) ? o.n : [];
+    annCount = hs.length + ns.length;
+    annLines = hs.map(a => ({ p: a.p || 0, h: true, c: a.c || 'y', note: a.note || '', q: a.q || '' }))
+      .concat(ns.map(a => ({ p: a.p || 0, h: false, c: '', note: a.text || '', q: '' })))
+      .sort((a, b) => a.p - b.p).slice(0, 12);
+  }catch(e){}
   const _pool = poolWorks();
   const earlier = _pool.filter(x=>x.y && w.y && x.y < w.y).sort((a,b)=>b.c-a.c).slice(0,5);
   const later = _pool.filter(x=>x.y && w.y && x.y > w.y).sort((a,b)=>b.c-a.c).slice(0,5);
@@ -1081,10 +1096,15 @@ function workHTML(w){
   </div>
   ${(w.pdf || w.pdfLocal) ? `<div class="sec"><h3>翻译（全文）</h3><button class="libbtn" data-transfull="1" style="font-weight:600;font-size:12.5px">🌐 全文翻译成中文 PDF（免费）</button> <button class="libbtn" data-reader="1" style="font-weight:600;font-size:12.5px" title="全屏阅读：缩放、原文/译文对照、高亮、批注">📖 阅读 / 对照（批注）</button><div class="notice" id="transmsg">${w.zhpdf ? '译文已存：' + esc(w.zhpdf) : '把整篇 PDF 逐段译成中文，存到原文件旁的 译文\ 子文件夹，并进「我的文库 · 译文」'}</div></div><div class="sec"><h3>全文 PDF${w.pdf ? '（开放获取）' : ''}</h3>${w.pdf ? `<button class="libbtn" data-pdf="1">⬇ 免费下载到本地</button> ` : ''}<div class="notice" id="pdfmsg">${w.pdfLocal ? '已存到本地：' + esc(w.pdfLocal) : ''}</div>${w.pmeta ? `<div class="notice" id="metasum">PDF 自动识别 → 标题：${esc((w.pmeta.t || '').slice(0, 80))} · DOI：${esc(w.pmeta.doi || '无')} · 作者 ${w.pmeta.au.length} 位${w.pmeta.y ? ' · ' + w.pmeta.y : ''}</div>` : `<div class="notice" id="metasum">${w._mt ? 'PDF 自动识别中…' : ''}</div>`}</div>` : (w.oa ? `<div class="sec"><div class="notice">这篇没有免费开放获取全文${w.doi ? '，可点上面 DOI 链接去出版商页面看看' : ''}。</div></div>` : '')}
   ${w.a?`<div class="sec"><h3>摘要 <span class="addall" data-zh="1">${w.zh ? '重新译摘要' : 'AI 译摘要'}</span></h3><div class="abs">${esc(w.a)}</div>${w.zh ? `<h3 style="margin-top:8px">中文译文</h3><div class="abs" id="zhbox">${esc(w.zh)}</div>` : ''}</div>`:(w.ab?`<div class="sec"><h3>摘要</h3><div class="abs">摘要载入中…</div></div>`:`<div class="sec"><div class="notice">这篇论文在 OpenAlex 里没有摘要。</div></div>`)}
+  <div class="sec"><h3>速读要点 <span class="addall" data-gist="1">${w.gist ? '重新生成' : '⚡ 一键生成'}</span></h3>
+    <div class="abs" id="gistbox">${w.gist ? esc(w.gist) : '<span style="color:var(--muted)">让 AI 读标题+摘要，给出：一句话结论 · 3–5 条要点 · 要不要精读</span>'}</div></div>
+  <div class="sec"><h3>本文批注 <span class="cnt">${annCount}</span>${annCount ? '<span class="addall" data-annexport="1">导出 Markdown</span>' : ''}</h3>
+    ${annCount ? annLines.map(a => `<div class="ritem"><span class="t">${a.h ? '■ ' : '📌 '}第 ${a.p} 页${a.h ? ' · ' + (a.c === 'g' ? '绿' : a.c === 'b' ? '蓝' : a.c === 'r' ? '红' : '黄') + '色高亮' : ''}：${esc((a.h ? (a.note || '（未写备注）') : (a.note || '（空批注）')).slice(0, 120))}${a.q ? ' ⟪' + esc(a.q.slice(0, 80)) + '⟫' : ''}</span></div>`).join('') : '<div class="notice">还没有批注：点上面「📖 阅读 / 对照（批注）」，在阅读器里高亮或写批注，会自动汇总到这里。</div>'}
+  </div>
   <div class="sec"><h3>我的文库</h3><button class="libbtn" data-addlib="1">＋ 加入文库</button></div>
   <div class="sec"><h3>导出参考文献</h3><button class="libbtn" data-exp="gbt">GB/T 7714</button> <button class="libbtn" data-exp="bib">BibTeX</button> <button class="libbtn" data-exp="ris">RIS</button></div>
-  <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span></h3>
-    ${sims.map(([j,wt])=>li(j, `<span class="pct">${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
+  <div class="sec"><h3>相似文献 <span class="cnt">${sims.length}</span><span class="addall" data-addall="s">全加进图谱</span>${w.sOa ? '<span style="font-size:10.5px;color:var(--muted);margin-left:6px" title="本地相似度是本机算的分值；OpenAlex related_works 不返回分值，统一记 60%">含 OpenAlex 相关文献（60% 为占位）</span>' : ''}</h3>
+    ${sims.map(([j,wt])=>li(j, `<span class="pct"${(w.sOa && wt === 0.6) ? ' title="来自 OpenAlex related_works（该接口不给分值，统一记 60%）"' : ''}>${Math.round(wt*100)}%</span>`)).join('') || '<div class="notice">没有相近的论文</div>'}
   </div>
   <div class="sec"><h3>参考文献 <span class="cnt">${refs.length}</span><span class="addall" data-addall="r">全加进图谱</span>${refs.filter(j=>!byId.get(j)).length ? '<span class="addall" data-oafetchall="r">全部取题录</span>' : ''}</h3>
     <div class="reflist">${refs.map(j => refRow(j)).join('') || ('<div class="notice">' + (onlineMode() ? '正在从 OpenAlex 取这篇的参考文献…（取不到就是 OpenAlex 里没有这篇的参考文献记录）' : '这篇没有参考文献数据（本地包多不含参考文献；切「联网」模式可用 OpenAlex 的参考文献表）') + '</div>')}</div>
@@ -1094,8 +1114,8 @@ function workHTML(w){
   <div class="sec"><h3>被引 <span class="cnt">${ces.length}</span><span class="addall" data-addall="ce">全加进图谱</span>${ces.filter(j=>!byId.get(j)).length ? '<span class="addall" data-oafetchall="ce">全部取题录</span>' : ''}</h3>
     <div class="reflist">${ces.map(j=>refRow(j)).join('') || '<div class="notice">没有集合内的施引文献</div>'}</div>
   </div>
-  <div class="sec"><h3>同作者 <span class="cnt">${sameAu.length}</span></h3>
-    ${sameAu.map(j=>li(j)).join('') || '<div class="notice">—</div>'}
+  <div class="sec"><h3>同作者 <span class="cnt">${sameAu.length}</span>${sameAu.filter(j=>!byId.get(j)).length ? '<span class="addall" data-oafetchall="sa">全部取题录</span>' : ''}</h3>
+    ${sameAu.map(j=>refRow(j)).join('') || ('<div class="notice">' + (onlineMode() ? '正在从 OpenAlex 取同作者…（取不到就是 OpenAlex 里没有这位作者的其他作品）' : '这篇没有同作者的其他文章') + '</div>')}
   </div>
   <div class="sec"><h3>更早（同主题高被引）</h3>${earlier.map(x=>li(x.i)).join('')}</div>
   <div class="sec"><h3>更晚（同主题高被引）</h3>${later.map(x=>li(x.i)).join('')}</div>`;
@@ -1363,7 +1383,7 @@ async function aiTranslate(w){
   let r = null;
   try{
     r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
-    { role: 'system', content: '你是学术翻译。把用户给的论文标题和摘要译成准确通顺的简体中文；专业术语首次出现时中文后括注英文；只输出译文，不要解释。' },
+    { role: 'system', content: '你是学术翻译。把用户给的论文标题和摘要译成准确通顺的简体中文；专业术语首次出现时中文后括注英文；只输出译文，不要解释。' + glossHint() },
     { role: 'user', content: '标题：' + (w.t || '') + '\n\n摘要：' + (w.a || '') }
   ] });
   if(r && r.ok){
@@ -1374,6 +1394,95 @@ async function aiTranslate(w){
   } else if(box){ box.textContent = '翻译失败：' + ((r && r.error) || '未知原因'); }
   }catch(e){ if(box) box.textContent = '翻译失败：' + ((e && e.message) || e); }
   finally { _zhBusySet.delete(_zbk); }
+}
+/* ---------- 术语表：设置里维护「英文=中文」，拼进各类翻译/速读的 system prompt ---------- */
+function glossText(){ try{ return String(localStorage.getItem('ym_gloss') || '').trim(); }catch(e){ return ''; } }
+function glossHint(){ const g = glossText(); return g ? ('\n\n术语表（专业术语请优先按此译法，原文=中文）：\n' + g.slice(0, 1500)) : ''; }
+function glossDlg(){
+  let d = document.getElementById('glossdlg'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'glossdlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:760';
+  d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:20px 22px;width:520px;max-width:94vw;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">术语表（译文一致性）</div>'
+    + '<div style="color:#6b7280;line-height:1.7;margin-bottom:8px">每行一条：英文=中文。摘要翻译、全文翻译、划词翻译、速读要点都会照这个译法走。</div>'
+    + '<textarea id="glossTa" style="width:100%;height:180px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px" placeholder="sodium-cooled fast reactor=钠冷快堆&#10;burnup=燃耗&#10;polynomial chaos expansion=多项式混沌展开"></textarea>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">'
+    + '<button id="glossCancel" class="fmbtn">取消</button><button id="glossSave" class="fmbtn on">保存</button></div></div>';
+  document.body.appendChild(d);
+  const ta = document.getElementById('glossTa'); ta.value = glossText();
+  document.getElementById('glossCancel').onclick = () => d.remove();
+  document.getElementById('glossSave').onclick = () => {
+    try{ localStorage.setItem('ym_gloss', ta.value.trim()); }catch(e){}
+    d.remove();
+    try{ toast('术语表已保存（' + ta.value.trim().split(/\r?\n/).filter(x => x.trim()).length + ' 条）'); }catch(_){}
+  };
+}
+/* ---------- 生词本（阅读器划词翻译自动记下来） ---------- */
+function wordDlg(){
+  let arr = []; try{ arr = JSON.parse(localStorage.getItem('ym_words') || '[]') || []; }catch(e){}
+  let d = document.getElementById('worddlg'); if(d) d.remove();
+  d = document.createElement('div'); d.id = 'worddlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.35);display:flex;align-items:center;justify-content:center;z-index:760';
+  const rows = arr.slice().reverse().map(x => '<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div style="color:var(--muted);font-size:12px">' + esc(String((x && x.en) || '').slice(0, 200)) + '</div><div style="white-space:pre-wrap">' + esc(String((x && x.zh) || '').slice(0, 300)) + '</div></div>').join('');
+  d.innerHTML = '<div style="background:var(--panel);border-radius:14px;padding:18px 20px;width:560px;max-width:94vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:13px">'
+    + '<div style="font-weight:700;font-size:15px;margin-bottom:8px">生词本 · ' + arr.length + ' 条</div>'
+    + '<div style="overflow:auto;flex:1">' + (rows || '<div style="color:var(--muted)">还没有。在阅读器里选中句子/术语点「译」，会自动记下来（最多 200 条）。</div>') + '</div>'
+    + '<div style="display:flex;justify-content:space-between;margin-top:10px"><button id="wordClear" class="fmbtn">清空</button><button id="wordClose" class="fmbtn on">关闭</button></div></div>';
+  document.body.appendChild(d);
+  document.getElementById('wordClose').onclick = () => d.remove();
+  document.getElementById('wordClear').onclick = () => { try{ localStorage.removeItem('ym_words'); }catch(e){} d.remove(); };
+}
+/* ---------- 阅读器改了批注 → 详情页的「本文批注」立刻跟上 ---------- */
+try{
+  window.addEventListener('ym-ann-changed', e => {
+    try{
+      const id = e && e.detail && e.detail.id;
+      if(id && state.sel === id && typeof renderDetail === 'function') renderDetail();
+    }catch(_){}
+  });
+}catch(_){}
+/* ---------- 速读要点（AI 读标题+摘要 → 一句话结论 / 3–5 条要点 / 要不要精读） ---------- */
+async function aiGist(w){
+  if(!w) return;
+  const c = aiCfg();
+  if(!c.base || !c.model){ aiDlg(); return; }
+  const box = document.getElementById('gistbox');
+  if(box) box.textContent = '生成中…';
+  try{
+    const r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
+      { role: 'system', content: '你是科研速读助手。读论文标题和摘要（可能中英混排），用简体中文输出：① 一句话结论 ② 3–5 条要点（每条一行，以「- 」开头）③ 要不要精读：高/中/低 + 一句理由。控制在 220 字内，不要客套、不要复述原文。' + glossHint() },
+      { role: 'user', content: '标题：' + (w.t || '') + '\n\n摘要：' + (w.a || '（无摘要，请仅依据标题判断）') }
+    ] });
+    if(r && r.ok){
+      w.gist = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
+      try{ if(w.oa) oaCachePut(w); }catch(e){}
+      if(state.sel === w.i) renderDetail();
+    } else if(box) box.textContent = '生成失败：' + ((r && r.error) || '未知原因');
+  }catch(e){ if(box) box.textContent = '生成失败：' + ((e && e.message) || e); }
+}
+/* ---------- 本文批注导出 Markdown（详情页那份汇总） ---------- */
+function exportAnnMd(w){
+  try{
+    const o = JSON.parse(localStorage.getItem('ym_ann_' + w.i) || '{}') || {};
+    const hs = Array.isArray(o.h) ? o.h : [], ns = Array.isArray(o.n) ? o.n : [];
+    const cname = c => c === 'g' ? '绿' : c === 'b' ? '蓝' : c === 'r' ? '红' : '黄';
+    const all = hs.map(a => ({ p: a.p || 0, y: a.y || 0, ts: a.ts || 0, line: '- 第 ' + (a.p || 0) + ' 页 · [' + cname(a.c) + '色高亮] ' + (a.note || '（未写备注）') + (a.q ? '\n  > ' + a.q : '') }))
+      .concat(ns.map(a => ({ p: a.p || 0, y: a.y || 0, ts: a.ts || 0, line: '- 第 ' + (a.p || 0) + ' 页 · 📌 批注：' + (a.text || '（空）') })))
+      .sort((a, b) => (a.p - b.p) || (a.y - b.y) || (a.ts - b.ts));
+    const text = ['# 批注 · ' + (w.t || ''), ''].concat(all.map(a => a.line)).join('\n') + '\n';
+    const base = String(w.t || '批注').slice(0, 60).replace(/[\\/:*?"<>|]+/g, '_');
+    if(window.ymFile && window.ymFile.save){
+      window.ymFile.save({ name: base + '-批注.md', text, filters: [{ name: 'Markdown', extensions: ['md'] }] }).then(r => {
+        if(r && r.ok) try{ toast('批注已导出：' + r.path); }catch(_){}
+      }).catch(() => {});
+      return;
+    }
+    const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = base + '-批注.md';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 800);
+  }catch(e){ try{ toast('导出没成：' + ((e && e.message) || e)); }catch(_){} }
 }
 function openReaderForWork(w, opt){
   if(!w) return;
@@ -1587,7 +1696,7 @@ async function pdfFullTranslate(w){
         if(att){ const w = (r && r.retryAfter) ? Math.min(70, r.retryAfter + 2) : 1200 * att; await new Promise(res => setTimeout(res, w * 1000)); }
         try{
           r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
-            { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' },
+            { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' + glossHint() },
             { role: 'user', content: chunks[i].t }
           ]});
         }catch(e){ r = { ok: false, error: String((e && e.message) || e) }; }
@@ -1670,12 +1779,13 @@ function bindDetail(){
   });
   document.querySelectorAll('#detail [data-oafetchall]').forEach(el => el.onclick = async () => {
     const w = byId.get(state.sel); if(!w) return;
-    const kind = el.dataset.oafetchall === 'ce' ? 'ce' : 'r';
-    const srcArr = kind === 'ce' ? (w.ce || []) : (w.r || []);
+    const kk = el.dataset.oafetchall;
+    const kind = (kk === 'ce' || kk === 'sa') ? kk : 'r';
+    const srcArr = kind === 'ce' ? (w.ce || []) : (kind === 'sa' ? (w.sau || []) : (w.r || []));
     const miss = srcArr.filter(id => /^W\d+$/.test(id) && !byId.get(id));
     if(!miss.length) { toast('这些题录都已在集合里'); return; }
     const arr = miss.slice(0, 60);
-    const what = kind === 'ce' ? '施引文献' : '参考文献';
+    const what = kind === 'ce' ? '施引文献' : (kind === 'sa' ? '同作者' : '参考文献');
     toast('正在取 ' + arr.length + ' 条' + what + '题录…');
     let okN = 0, failN = 0;
     for(let i = 0; i < arr.length; i++){
@@ -1701,6 +1811,12 @@ function bindDetail(){
   });
   document.querySelectorAll('#detail [data-a]').forEach(el => el.onclick = () => {
     showAuthorWorks(el.dataset.a, el.textContent || '');
+  });
+  document.querySelectorAll('#detail [data-gist]').forEach(el => el.onclick = () => {
+    const w = byId.get(state.sel); if(w) aiGist(w);
+  });
+  document.querySelectorAll('#detail [data-annexport]').forEach(el => el.onclick = () => {
+    const w = byId.get(state.sel); if(w) exportAnnMd(w);
   });
 }
 
@@ -1848,7 +1964,27 @@ document.querySelectorAll('.tabs button').forEach(b => {
 const loginEl = document.getElementById('login');
 const fieldviewEl = document.getElementById('fieldview');
 function showLogin(){ loginEl.style.display='flex'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='none'; }
-function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); try{ fvSyncOnlineBtn(); _oaMaybeCounts(); }catch(e){} if(_pendingLib){ _pendingLib = false; openLibView(); } }
+function showFields(){ state.lib=''; loginEl.style.display='none'; document.getElementById('app').style.display='none'; fieldviewEl.style.display='flex'; drawFieldMap(); try{ fvSyncOnlineBtn(); _oaMaybeCounts(); }catch(e){} if(_pendingLib){ _pendingLib = false; openLibView(); } try{ showOnboarding(); }catch(e){} }
+/* 首次启动的 3 步引导（只弹一次，标记 ym_onboard1） */
+function showOnboarding(){
+  try{ if(localStorage.getItem('ym_onboard1')) return; }catch(e){}
+  if(document.getElementById('onbdlg')) return;
+  try{ localStorage.setItem('ym_onboard1', '1'); }catch(e){}
+  const d = document.createElement('div'); d.id = 'onbdlg';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(20,32,56,.42);display:flex;align-items:center;justify-content:center;z-index:780';
+  const _c = (function(){ try{ return aiCfg(); }catch(e){ return null; } })();
+  const aiOk = !!(_c && _c.base && _c.model && _c.model !== 'openai');
+  d.innerHTML = '<div style="background:var(--panel);border-radius:16px;padding:22px 24px;width:520px;max-width:94vw;box-shadow:0 18px 50px rgba(0,0,0,.25);font-size:13px;line-height:1.75">'
+    + '<div style="font-weight:700;font-size:16px;margin-bottom:4px">三步就能用起来</div>'
+    + '<div style="color:var(--muted);margin-bottom:14px">引脉：文献关系图谱 + 一键中文全文翻译，本地 40 万篇，断网也能用。</div>'
+    + '<div style="border-top:1px solid var(--line);padding:10px 0"><b>① 配一个 AI 翻译接口</b>（要中文译文 / 速读要点 / 划词翻译才需要）<br><span style="color:var(--muted)">现在是：' + (aiOk ? ('已配置（' + esc(String(_c.model)) + '）') : '未配置（默认免费接口已限流，推荐点「DeepSeek（推荐）」填 Key）') + '</span> <button id="onbAi" class="fmbtn" style="margin-left:6px">去配置</button></div>'
+    + '<div style="border-top:1px solid var(--line);padding:10px 0"><b>② 挑一个研究领域</b><br><span style="color:var(--muted)">点领域球 → 细分 → 全部文章，或直接在上面搜索标题。</span></div>'
+    + '<div style="border-top:1px solid var(--line);padding:10px 0"><b>③ 导入一篇 PDF 试试</b><br><span style="color:var(--muted)">我的文库 → 导入 PDF / ZIP，自动识别题录，点「译」出中文 PDF。</span></div>'
+    + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button id="onbClose" class="fmbtn on">知道了，开始用</button></div></div>';
+  document.body.appendChild(d);
+  document.getElementById('onbClose').onclick = () => d.remove();
+  document.getElementById('onbAi').onclick = () => { d.remove(); try{ aiDlg(); }catch(e){} };
+}
 function showApp(){ stopFmAnim(); loginEl.style.display='none'; fieldviewEl.style.display='none'; document.getElementById('app').style.display='flex'; }
 
 /* ---------- 账号：真注册 / 真密码（PBKDF2-SHA256 加盐哈希）/ 真校验 ---------- */
@@ -3176,7 +3312,7 @@ function oaTopUpWork(w){
     const w2 = oaToW(o);
     let ch = false;
     if((w2.r || []).length > (w.r || []).length){ w.r = w2.r; ch = true; }
-    if((w2.s || []).length > (w.s || []).length){ w.s = w2.s; ch = true; }
+    if((w2.s || []).length > (w.s || []).length){ w.s = w2.s; w.sOa = 1; ch = true; }
     if(!w.a && w2.a){ w.a = w2.a; ch = true; }
     if(!w.zh && !w.zhpdf) { /* 不动译文 */ }
     if(w2.c && w2.c !== w.c){ w.c = w2.c; ch = true; }
@@ -3206,6 +3342,26 @@ function oaFillCites(w){
       return ids.length;
     }).catch(e => { delete _oaCitesP[w.i]; console.log('oaCites', (e && e.message) || e); });
   return _oaCitesP[w.i];
+}
+/* 同作者：联网时取第一作者在 OpenAlex 的被引前列作品（本地库只有本地那 3400 篇里的同作者） */
+const _oaAuP = {};
+function oaFillAuthor(w){
+  if(!w || !onlineMode()) return;
+  const a0 = (w.au || [])[0];
+  const aid = a0 && a0[0];
+  if(!/^A\d+$/.test(String(aid || ''))) return;
+  if((w.sau || []).length) return;
+  if(_oaAuP[w.i]) return _oaAuP[w.i];
+  _oaAuP[w.i] = oaGet('/works?filter=' + encodeURIComponent('author.id:' + aid) + '&select=id&per-page=25&sort=cited_by_count:desc')
+    .then(j => {
+      const ids = (j.results || []).map(x => String(x.id || '').replace('https://openalex.org/', '')).filter(x => x && x !== w.i);
+      if(!ids.length){ return 0; }
+      w.sau = ids;
+      try{ oaCachePut(w); }catch(e){}
+      if(state.sel === w.i) renderDetail();
+      return ids.length;
+    }).catch(e => { delete _oaAuP[w.i]; console.log('oaAuthor', (e && e.message) || e); });
+  return _oaAuP[w.i];
 }
 function fvSyncOnlineBtn(){
   const on = onlineMode();
@@ -3443,6 +3599,8 @@ function settingsRender(){
     body += row('数据模式', onlineMode() ? '联网' : '本地', 'mode');
     body += row('OpenAlex API Key', oaKey() ? '已设置' : '未设置', 'key');
     body += row('AI 翻译接口', (aiCfg().model || '默认'), 'ai');
+    body += row('术语表', glossText() ? (glossText().split(/\r?\n/).filter(x => x.trim()).length + ' 条') : '未设置', 'gloss');
+    body += row('生词本', (function(){ try{ return (JSON.parse(localStorage.getItem('ym_words') || '[]') || []).length + ' 条'; }catch(e){ return '0 条'; } })(), 'words');
     body += row('存储空间', '缓存 ' + oaCacheCount() + ' 篇', 'storage');
     body += grp('帮助与关于');
     body += row('检查更新', 'v' + (window._ymVer || '0.2.0'), 'update');
@@ -3486,6 +3644,8 @@ function settingsRender(){
         else if(a === 'mode'){ _modeClick(); settingsRender(); }
         else if(a === 'key') oaKeyDlg();
         else if(a === 'ai') aiDlg();
+        else if(a === 'gloss') glossDlg();
+        else if(a === 'words') wordDlg();
         else if(a === 'update') checkUpdate(false);
         else if(a === 'about') toast('引脉 v' + (window._ymVer || '0.2.0') + ' · AGPL-3.0 · 数据来自 OpenAlex(CC0) · github.com/yh121121027-droid/yinmai');
         else if(a === 'donate') donateDlg();

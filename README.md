@@ -3,6 +3,18 @@
 把论文之间的关系（引用、相似、同作者）画成一张图。本地优先：桌面端离线可用；
 可选接本地查询服务（DuckDB + Parquet + HTTP）做在线补充。个人版免费开源（AGPL-3.0）。
 
+## 下载
+
+- GitHub Releases（最新版，含安装版 / 免安装版 / .sha256）：
+  https://github.com/yh121121027-droid/yinmai/releases/latest
+- 国内镜像（GitHub 直连慢/下不动时用）：
+  蓝奏云：https://——（待填）
+  夸克网盘：https://——（待填）
+- 安装版 `yinmai-<版本>-setup.exe`（可自定义安装目录、可卸载，不用卸载重装）；
+  免安装版 `yinmai-<版本>-portable.exe`（双击即用，不写注册表，不需要管理员权限）。
+- 没签名，Windows 首次运行可能提示「未知发布者」：点「更多信息 → 仍要运行」。
+- 跟新版：应用内顶栏「更新」，或启动 6 秒后自动检查 GitHub Releases。
+
 ## 目录
 
 - demo/      Electron 桌面端（40 万篇 · 27 个领域 / 300 种期刊 / 个人文库）— 见 demo/说明.txt
