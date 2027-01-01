@@ -227,6 +227,37 @@ ipcMain.handle('oacache:clear', async () => {
   try { fs.unlinkSync(_oaCachePath()); return true; } catch (e) { return false; }
 });
 
+// ---------- 全文翻译缓存（落盘：userData/tr_cache.json，长文断点续翻） ----------
+const _trCachePath = () => path.join(app.getPath('userData'), 'tr_cache.json');
+let _trCacheBuf = null, _trCacheFlushT = 0;
+function _trCacheFlush() {
+  if (!_trCacheBuf) return;
+  try {
+    const p = _trCachePath();
+    fs.writeFileSync(p + '.tmp', JSON.stringify(_trCacheBuf));
+    fs.renameSync(p + '.tmp', p);
+  } catch (e) {}
+}
+ipcMain.handle('trcache:load', async () => {
+  try {
+    const j = JSON.parse(fs.readFileSync(_trCachePath(), 'utf8'));
+    _trCacheBuf = (j && typeof j === 'object') ? j : {};
+    return { ok: true, data: _trCacheBuf };
+  } catch (e) { _trCacheBuf = {}; return { ok: true, data: {} }; }
+});
+ipcMain.handle('trcache:put', async (_e, items) => {
+  try {
+    if (!_trCacheBuf) _trCacheBuf = {};
+    const o = items || {};
+    for (const k of Object.keys(o)) _trCacheBuf[k] = { v: String(o[k].v || ''), at: o[k].at || Date.now() };
+    if (!_trCacheFlushT) _trCacheFlushT = setTimeout(() => { _trCacheFlushT = 0; _trCacheFlush(); }, 1500);
+    return { ok: true, n: Object.keys(_trCacheBuf).length };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('trcache:clear', async () => {
+  try { _trCacheBuf = {}; fs.unlinkSync(_trCachePath()); return true; } catch (e) { return false; }
+});
+
 // ---------- 免费下载全文 PDF 到本地（Downloads/引脉文献） ----------
 ipcMain.handle('file:download', async (_e, payload) => {
   try {
@@ -428,9 +459,35 @@ ipcMain.handle('file:savetranspdf', async (_e, payload) => {
     fs.writeFileSync(tmp, String(q.html || ''), 'utf8');
     const w2 = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, javascript: false } });
     await w2.loadFile(tmp);
-    const buf = await w2.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.55, bottom: 0.55, left: 0.6, right: 0.6 } });
+    const po = { printBackground: true, pageSize: 'A4', margins: { top: 0.55, bottom: 0.55, left: 0.6, right: 0.6 } };
+    if (q.pw && q.ph) {
+      // 版式保持：纸张尺寸由 CSS 里的 @page{size:Wmm Hmm} 决定（Electron 的 pageSize 对象在本版本会 Printing failed）
+      po.preferCSSPageSize = true;
+      po.margins = { top: 0, bottom: 0, left: 0, right: 0 };
+    }
+    const buf = await w2.webContents.printToPDF(po);
     try { w2.destroy(); } catch (e) {}
     try { fs.unlinkSync(tmp); } catch (e) {}
+    // 方案 A：原文页 + 译文页 交替装订（原文页 100% 原样：公式、上标、链接都在）
+    if (q.orig && q.pair) {
+      try {
+        const { PDFDocument } = require('pdf-lib');
+        const oDoc = await PDFDocument.load(fs.readFileSync(String(q.orig)), { ignoreEncryption: true });
+        const tDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+        const out = await PDFDocument.create();
+        const on = oDoc.getPageCount(), tn = tDoc.getPageCount();
+        const n = Math.min(on, tn);
+        for (let i = 0; i < n; i++) {
+          const [op] = await out.copyPages(oDoc, [i]); out.addPage(op);
+          const [tp] = await out.copyPages(tDoc, [i]); out.addPage(tp);
+        }
+        for (let i = n; i < on; i++) { const [op] = await out.copyPages(oDoc, [i]); out.addPage(op); }
+        for (let i = n; i < tn; i++) { const [tp] = await out.copyPages(tDoc, [i]); out.addPage(tp); }
+        const m = await out.save();
+        fs.writeFileSync(fp, m);
+        return { ok: true, path: fp, bytes: m.length, pages: out.getPageCount(), paired: true };
+      } catch (e) { /* 合并失败就退回纯译文 */ }
+    }
     fs.writeFileSync(fp, buf);
     return { ok: true, path: fp, bytes: buf.length };
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }

@@ -351,6 +351,22 @@
       if (row.x1 <= gutter + 1) { row.items.forEach(function (it) { map.set(it, 'L'); }); return; }
       if (row.x0 >= gutter - 1) { row.items.forEach(function (it) { map.set(it, 'R'); }); return; }
       var its = row.items.slice().sort(function (a, b) { return a.x - b.x; });
+      // 一整行里只有「一个大间隔」把它切成两块（左块在栏线左边结束、右块从它右边开始）→ 不是通栏，按左右两栏分派
+      // 例：Elsevier 第一页的关键词列表（左）与 ABSTRACT（右，比栏线宽），原来会被整行误判成通栏并跟正文揉成一段
+      var gapsIdx = [];
+      for (var g1 = 0; g1 < its.length - 1; g1++) {
+        if (its[g1 + 1].x - (its[g1].x + its[g1].w) >= Math.max(1.7 * row.sz, 11)) gapsIdx.push(g1);
+      }
+      if (gapsIdx.length === 1) {
+        var gi02 = gapsIdx[0], aEnd = 0, bStart = 1e9;
+        for (var q1 = 0; q1 <= gi02; q1++) if (its[q1].x + its[q1].w > aEnd) aEnd = its[q1].x + its[q1].w;
+        for (var q2 = gi02 + 1; q2 < its.length; q2++) if (its[q2].x < bStart) bStart = its[q2].x;
+        if (aEnd <= gutter + 1 && bStart >= aEnd + 4) {
+          its.slice(0, gi02 + 1).forEach(function (it) { map.set(it, 'L'); });
+          its.slice(gi02 + 1).forEach(function (it) { map.set(it, 'R'); });
+          return;
+        }
+      }
       var spans = false;
       for (var i = 0; i < its.length; i++) {
         if (its[i].x < gutter && its[i].x + its[i].w > gutter) { spans = true; break; }   // 有词压在栏线上
@@ -516,7 +532,8 @@
               kind: 'tbl', rows: grid, y: Math.max.apply(null, ys),
               yTop: Math.max.apply(null, ys), yBot: Math.min.apply(null, ys),
               x0: Math.min.apply(null, xs0), x1: Math.max.apply(null, xs1),
-              size: L0.size
+              size: L0.size,
+              box: { x0: Math.min.apply(null, xs0), x1: Math.max.apply(null, xs1), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys), sz: L0.size }
             };
             out.push(tbl);
             tables.push(tbl);
@@ -559,7 +576,8 @@
       if (!cur) return;
       var raw = Array.isArray(cur.text) ? cur.text.join(' ') : String(cur.text || '');
       var txt = raw.replace(/\s+/g, ' ').replace(/([A-Za-z0-9])\s*-\s+([a-z])/g, '$1$2').trim();
-      if (txt.length >= 1) outBlocks.push({ kind: cur.heading ? 'h' : 'p', y: cur.y, text: txt });
+      if (txt.length >= 1) outBlocks.push({ kind: cur.heading ? 'h' : 'p', y: cur.y, text: txt,
+        box: { x0: cur.x0, x1: cur.x1, y0: cur.yMin, y1: cur.yMax, sz: cur.size } });
       cur = null;
     }
     for (var i2 = 0; i2 < groupLines.length; i2++) {
@@ -577,7 +595,7 @@
         else if (shortPrev) startNew = true;
         else if (indent) startNew = true;
       }
-      if (startNew) { flush(); cur = { text: [L.text], y: L.y, heading: heading }; }
+      if (startNew) { flush(); cur = { text: [L.text], y: L.y, heading: heading, x0: L.x0, x1: L.x1, yMin: L.y, yMax: L.y, size: L.size }; }
       else {
         var pt = cur.text[cur.text.length - 1], nt = L.text;
         var lastCh = pt.slice(-1), firstCh = nt.slice(0, 1);
@@ -585,6 +603,11 @@
         if (lastCh === '-' && /^[a-z]/.test(firstCh)) { glued = true; }
         if (glued || (CJK.test(lastCh) && CJK.test(firstCh))) cur.text[cur.text.length - 1] = pt + nt;
         else cur.text[cur.text.length - 1] = pt + ' ' + nt;
+        if (L.x0 < cur.x0) cur.x0 = L.x0;
+        if (L.x1 > cur.x1) cur.x1 = L.x1;
+        if (L.y < cur.yMin) cur.yMin = L.y;
+        if (L.y > cur.yMax) cur.yMax = L.y;
+        if (L.size > cur.size) cur.size = L.size;
       }
       prev = L;
     }
@@ -817,7 +840,7 @@
         res.tables.forEach(function (t) { segs.push({ y: t.yTop, kind: 'tbl', tbl: t }); });
         var tmp = [];
         assembleParas(rest, tmp);
-        tmp.forEach(function (b) { segs.push({ y: b.y, kind: b.kind, text: b.text }); });
+        tmp.forEach(function (b) { segs.push({ y: b.y, kind: b.kind, text: b.text, box: b.box }); });
         segs.sort(function (a, b) { return b.y - a.y; });
         var ys = g.lines.map(function (L2) { return L2.y; });
         content.push({ y: (g.lines[0] && g.lines[0].y) || 0, segs: segs, side: g.side,
@@ -846,9 +869,9 @@
 
     content.forEach(function (c) {
       c.segs.forEach(function (s) {
-        if (s.kind === 'tbl') blocks.push({ type: 'tbl', rows: s.tbl.rows, head: 1 });
+        if (s.kind === 'tbl') blocks.push({ type: 'tbl', rows: s.tbl.rows, head: 1, box: s.tbl.box || null });
         else if (s.kind === 'img') blocks.push({ type: 'img', dataUrl: s.dataUrl, fracW: s.fracW });
-        else if (s.text) blocks.push({ type: s.kind === 'h' ? 'h' : 'p', text: s.text });
+        else if (s.text) blocks.push({ type: s.kind === 'h' ? 'h' : 'p', text: s.text, box: s.box || null });
       });
     });
     return { no: pageNo, w: W, h: H, chars: chars, blocks: blocks };

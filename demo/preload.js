@@ -53,3 +53,9 @@ contextBridge.exposeInMainWorld('ymOaCache', {
   save: (o) => ipcRenderer.invoke('oacache:save', o),
   clear: () => ipcRenderer.invoke('oacache:clear'),
 });
+
+contextBridge.exposeInMainWorld('ymTrCache', {
+  load: () => ipcRenderer.invoke('trcache:load'),
+  put: (o) => ipcRenderer.invoke('trcache:put', o),
+  clear: () => ipcRenderer.invoke('trcache:clear'),
+});

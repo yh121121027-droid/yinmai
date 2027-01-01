@@ -469,6 +469,10 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
     <div id="lvside">
       <button id="lvnew" class="libbtn">＋ 新建文库</button>
       <div id="lvitems"></div>
+      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+        <div style="font-size:12px;font-weight:700;display:flex;justify-content:space-between;color:var(--muted)"><span>翻译任务</span><span id="lvtrn" style="font-weight:400"></span></div>
+        <div id="lvtrlist"></div>
+      </div>
     </div>
     <div id="lvmain">
       <div id="lvempty" class="tip">还没有文库。点左边「新建文库」开始。</div>
@@ -1579,10 +1583,13 @@ function transPageHtml(title, bodyHtml){
     + 'figure img{max-width:100%;height:auto}'
     + '</style></head><body>' + bodyHtml + '</body></html>';
 }
-async function saveTransPdf(w, html, tag){
+async function saveTransPdf(w, html, tag, opt){
   if(!(window.ymFile && window.ymFile.saveTransPdf)) return { ok: false, error: '这个版本没带译文落盘通道' };
   const nm = pdfBaseName(w) + (tag || '译文');
-  return await window.ymFile.saveTransPdf({ dir: pdfDirOf(w), name: nm, html });
+  const p = { dir: pdfDirOf(w), name: nm, html };
+  if(opt && opt.pw && opt.ph){ p.pw = opt.pw; p.ph = opt.ph; }
+  if(opt && opt.orig){ p.orig = String(opt.orig); p.pair = opt.pair ? 1 : 0; }
+  return await window.ymFile.saveTransPdf(p);
 }
 function transBodyHead(w){
   const au = (w.au || []).map(a => a[1]).filter(Boolean).slice(0, 6).join(', ');
@@ -1684,13 +1691,31 @@ async function pdfReadAllPages(u8){
   return out;
 }
 function _trKey(s){ let h = 5381; for(let i = 0; i < s.length; i++){ h = ((h << 5) + h + s.charCodeAt(i)) | 0; } return 'k' + (h >>> 0).toString(36) + '_' + s.length; }
-function _trCacheAll(){ try{ return JSON.parse(localStorage.getItem('ym_tr_cache') || '{}') || {}; }catch(e){ return {}; } }
+let _trDisk = null, _trBuf = {}, _trPushT = 0;
+async function _trCacheInit(){
+  if(_trDisk) return;
+  _trDisk = {};
+  try{
+    if(window.ymTrCache && window.ymTrCache.load){
+      const r = await window.ymTrCache.load();
+      if(r && r.ok && r.data && typeof r.data === 'object') _trDisk = r.data;
+    }
+  }catch(e){}
+}
+function _trCacheAll(){ if(_trDisk) return _trDisk; try{ return JSON.parse(localStorage.getItem('ym_tr_cache') || '{}') || {}; }catch(e){ return {}; } }
 function _trCacheGet(t){ try{ const c = _trCacheAll()[_trKey(t)]; return (c && c.v) ? c.v : ''; }catch(e){ return ''; } }
 function _trCachePut(t, v){
   try{
-    const all = _trCacheAll(); all[_trKey(t)] = { v: String(v || ''), at: Date.now() };
+    const k = _trKey(t), val = String(v || '');
+    if(_trDisk){
+      _trDisk[k] = { v: val, at: Date.now() };
+      _trBuf[k] = { v: val, at: Date.now() };
+      if(!_trPushT) _trPushT = setTimeout(() => { _trPushT = 0; try{ const o = _trBuf; _trBuf = {}; if(window.ymTrCache && window.ymTrCache.put) window.ymTrCache.put(o); }catch(e){} }, 1200);
+      return;
+    }
+    const all = _trCacheAll(); all[k] = { v: val, at: Date.now() };
     const ks = Object.keys(all);
-    if(ks.length > 160){ ks.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)); ks.slice(0, ks.length - 160).forEach(k => delete all[k]); }
+    if(ks.length > 160){ ks.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)); ks.slice(0, ks.length - 160).forEach(kk => delete all[kk]); }
     localStorage.setItem('ym_tr_cache', JSON.stringify(all));
   }catch(e){}
 }
@@ -1702,7 +1727,7 @@ function _trNeed(t){ return /[A-Za-z]{2,}/.test(String(t || '')); }
 async function _trAiText(c, sys, user){
   let r = null;
   for(let att = 0; att < 3 && !(r && r.ok); att++){
-    if(att){ const ws = (r && r.retryAfter) ? Math.min(70, r.retryAfter + 2) : 1200 * att; await new Promise(res => setTimeout(res, ws * 1000)); }
+    if(att){ const ws = (r && r.retryAfter) ? Math.min(70, r.retryAfter + 2) : (1.2 * att); await new Promise(res => setTimeout(res, ws * 1000)); }
     try{
       r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
         { role: 'system', content: sys },
@@ -1727,7 +1752,8 @@ async function _trTranslateMany(texts, sys, delim, onChunk){
     todo.push(t);
   }
   const LIMIT = 1300;
-  let i = 0, batchNo = 0, failN = 0, total = Math.max(1, Math.ceil(todo.length / 6));
+  let _tchars = 0; for(const t of todo) _tchars += t.length + delim.length;
+  let i = 0, batchNo = 0, failN = 0, total = Math.max(1, Math.ceil(_tchars / LIMIT));
   while(i < todo.length){
     const group = []; let len = 0;
     while(i < todo.length){
@@ -1809,25 +1835,201 @@ function _trTableHtml(rows, cellMap, head){
   h += '</table>';
   return h;
 }
+/* ---------- 版式保持：原文页当底图 → 原文字区盖白块 → 原坐标写译文 ---------- */
+function _trUnits(s){
+  let u = 0; const t = String(s || '');
+  for(let i = 0; i < t.length; i++){ const c = t.charCodeAt(i); u += (c > 0x2e7f ? 1 : (c === 32 ? 0.32 : 0.55)); }
+  return Math.max(1, u);
+}
+function _trFitFont(text, bw, bh, orig){
+  let f = orig || 10; const u = _trUnits(text);
+  for(let k = 0; k < 40; k++){
+    const lines = Math.max(1, Math.ceil(u * f / Math.max(4, bw)));
+    if(lines * f * 1.26 <= bh + 0.8) break;
+    f *= 0.94;
+    if(f <= 3){ f = 3; break; }
+  }
+  return f;
+}
+function transLayoutCss(){
+  return '<style>'
+    + 'body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.pgwrap{position:relative;overflow:hidden;page-break-after:always;break-after:page}'
+    + '.pgwrap:last-child{page-break-after:auto;break-after:auto}'
+    + '.pbg{position:absolute;left:0;top:0;width:100%;height:100%}'
+    + '.mk{position:absolute;background:#fff}'
+    + '.pp,.hd{position:absolute;overflow:hidden;color:#000;font-family:"Times New Roman","SimSun","宋体",serif;line-height:1.26;text-align:justify;word-break:break-word}'
+    + '.hd{font-weight:600}'
+    + '.tb{position:absolute;overflow:hidden;font-family:"Times New Roman","SimSun","宋体",serif;line-height:1.35}'
+    + '.tb table.tb3{border-collapse:collapse;width:100%;font-size:.86em}'
+    + '.tb table.tb3 thead th{border-top:1.2pt solid #111;border-bottom:.6pt solid #111;padding:1.5pt 3pt;text-align:left;font-weight:600;vertical-align:bottom}'
+    + '.tb table.tb3 tbody td{padding:1.5pt 3pt;vertical-align:top;border:none}'
+    + '.tb table.tb3 tbody tr:last-child td{border-bottom:1.2pt solid #111}'
+    + '.tb table.tb3 td.num,.tb table.tb3 th.num{text-align:center}'
+    + '.tblnote{margin:.4em 0;padding:4pt 6pt;border:1px dashed #999;color:#777;font-size:.9em}'
+    + 'sup,sub{font-size:.7em;line-height:0}'
+    + '</style>';
+}
+async function transLayoutHtml(w, pages, paraMap, cellMap, u8){
+  const doc = await pdfjsLib.getDocument(Object.assign({ data: u8.slice() }, pdfDocOpts())).promise;
+  const Wp = (pages[0] && pages[0].w) || 595.28, Hp = (pages[0] && pages[0].h) || 793.7;
+  let body = '';
+  for(let i = 0; i < pages.length; i++){
+    const pg = pages[i], pw = pg.w || Wp, ph = pg.h || Hp;
+    let bg = '';
+    try{
+      const page = await doc.getPage(pg.no || (i + 1));
+      const vp = page.getViewport({ scale: 1.7 });
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: cx, viewport: vp, background: 'rgb(255,255,255)' }).promise;
+      bg = cv.toDataURL('image/jpeg', 0.86);
+      try{ cv.width = 1; cv.height = 1; }catch(e){}
+      try{ page.cleanup(); }catch(e){}
+    }catch(e){}
+    const mmw = (pw * 25.4 / 72).toFixed(2), mmh = (ph * 25.4 / 72).toFixed(2);
+    let h = '<div class="pgwrap" style="width:' + mmw + 'mm;height:' + (mmh - 0.4).toFixed(2) + 'mm;max-height:' + (mmh - 0.4).toFixed(2) + 'mm">';
+    if(bg) h += '<img class="pbg" src="' + bg + '">';
+    const rectOf = (box, pad) => {
+      pad = pad || 0;
+      const sz = box.sz || 10;
+      const top = ph - (box.y1 + 0.84 * sz) - pad;
+      const hgt = (box.y1 - box.y0) + 1.10 * sz + 2 * pad;
+      return { l: box.x0 - pad, t: top, w: Math.max(6, box.x1 - box.x0 + 2 * pad), h: Math.max(6, hgt) };
+    };
+    const place = (rr, cls, inner, fs) => '<div class="mk" style="left:' + rr.l.toFixed(1) + 'pt;top:' + rr.t.toFixed(1) + 'pt;width:' + rr.w.toFixed(1) + 'pt;height:' + rr.h.toFixed(1) + 'pt"></div>'
+      + '<div class="' + cls + '" style="left:' + rr.l.toFixed(1) + 'pt;top:' + rr.t.toFixed(1) + 'pt;width:' + rr.w.toFixed(1) + 'pt;'
+      + (cls === 'tb' ? '' : 'height:' + rr.h.toFixed(1) + 'pt;') + 'font-size:' + fs.toFixed(1) + 'pt">' + inner + '</div>';
+    (pg.blocks || []).forEach(b => {
+      if(b.type === 'img') return;
+      if(b.type === 'tbl'){
+        if(!b.box) return;
+        const html = _trTableHtml(b.rows, cellMap, b.head);
+        if(!html) return;
+        const rr = rectOf(b.box, 1.2);
+        h += place(rr, 'tb', html, Math.max(4, (b.box.sz || 9) * 0.96));
+        return;
+      }
+      if(!b.box) return;
+      const tr = paraMap[b.text] || b.text || '';
+      const html = YMPdfLayout.inline(tr);
+      if(!html) return;
+      const rr = rectOf(b.box, 0.9);
+      h += place(rr, b.type === 'h' ? 'hd' : 'pp', html, _trFitFont(tr, rr.w, rr.h, b.box.sz || 10));
+    });
+    h += '</div>';
+    body += h;
+  }
+  try{ doc.destroy(); }catch(e){}
+  const pgsz = '@page{size:' + (Wp * 25.4 / 72).toFixed(2) + 'mm ' + (Hp * 25.4 / 72).toFixed(2) + 'mm;margin:0}';
+  return '<!doctype html><html><head><meta charset="utf-8">' + transLayoutCss() + '<style>' + pgsz + '</style></head><body>' + body + '</body></html>';
+}
+/* ---------- 方案 A：原文页（原样）+ 译文页（重排）交替装订 ---------- */
+function transPairHtml(w, pages, paraMap, cellMap){
+  const Wp = (pages[0] && pages[0].w) || 595.28, Hp = (pages[0] && pages[0].h) || 793.7;
+  const mmw = (Wp * 25.4 / 72).toFixed(2), mmh = (Hp * 25.4 / 72).toFixed(2);
+  let body = '';
+  for(let i = 0; i < pages.length; i++){
+    const pg = pages[i], pw = pg.w || Wp, ph = pg.h || Hp;
+    let units = 0, inner = '', hasTbl = false;
+    (pg.blocks || []).forEach(b => {
+      if(b.type === 'img'){
+        if(b.dataUrl) inner += '<figure' + (b.fracW ? ' style="width:' + Math.round(Math.min(100, Math.max(30, b.fracW * 100))) + '%"' : '') + '><img src="' + b.dataUrl + '"></figure>';
+        return;
+      }
+      if(b.type === 'tbl'){ hasTbl = true; return; }
+      const tr = paraMap[b.text] || b.text || '';
+      if(/^[\d\s.,%±+\-–—×·*=<>()]+$/.test(String(tr).trim()) && String(tr).trim().length <= 70) return;   // 表格残行（纯数字）不排
+      const h2 = YMPdfLayout.inline(tr);
+      if(!h2) return;
+      units += _trUnits(tr);
+      inner += (b.type === 'h' ? '<h3>' + h2 + '</h3>' : '<p>' + h2 + '</p>');
+    });
+    let f = 6.4;
+    const cw = pw - 76, ch = ph - 78;
+    for(const cand of [9.2, 8.8, 8.4, 8, 7.6, 7.2, 6.8, 6.4]){
+      f = cand;
+      if(units * 1.18 <= (cw / cand + 1) * (ch / (cand * 1.45))) break;
+    }
+    if(hasTbl) inner += '<div class="tblnote">▣ 本页有表格：译文从略，请看左页（原文第 ' + (pg.no || (i + 1)) + ' 页）</div>';
+    body += '<div class="tpg" style="width:' + mmw + 'mm;height:' + (mmh - 0.4).toFixed(2) + 'mm;font-size:' + f.toFixed(1) + 'pt">'
+      + '<div class="tphd">原文第 ' + (pg.no || (i + 1)) + ' 页 · 译文</div>' + inner + '</div>';
+  }
+  const css = '<style>@page{size:' + mmw + 'mm ' + mmh + 'mm;margin:0}'
+    + 'body{margin:0;background:#fff}'
+    + '.tpg{position:relative;box-sizing:border-box;padding:15mm 14mm 12mm;overflow:hidden;page-break-after:always;break-after:page;'
+    + 'font-family:"Times New Roman","SimSun","宋体",serif;line-height:1.48;text-align:justify;color:#111}'
+    + '.tpg:last-child{page-break-after:auto;break-after:auto}'
+    + '.tphd{position:absolute;right:14mm;top:4.5mm;font-size:8pt;color:#888}'
+    + '.tpg h3{font-size:1.06em;margin:.5em 0 .3em;line-height:1.35}'
+    + '.tpg p{margin:0 0 .42em}'
+    + 'table.tb3{border-collapse:collapse;width:100%;margin:.4em 0 .6em;font-size:.86em;line-height:1.35}'
+    + 'table.tb3 thead th{border-top:1.2pt solid #111;border-bottom:.6pt solid #111;padding:2pt 4pt;text-align:left;font-weight:600;vertical-align:bottom}'
+    + 'table.tb3 tbody td{padding:2pt 4pt;vertical-align:top}'
+    + 'table.tb3 tbody tr:last-child td{border-bottom:1.2pt solid #111}'
+    + 'table.tb3 td.num,table.tb3 th.num{text-align:center}'
+    + 'figure{margin:.5em 0;text-align:center}figure img{max-width:100%;height:auto}'
+    + 'sup,sub{font-size:.7em;line-height:0}'
+    + '</style>';
+  return '<!doctype html><html><head><meta charset="utf-8">' + css + '</head><body>' + body + '</body></html>';
+}
+/* ---------- 翻译任务队列（我的文库 左下角：翻译中 / 已完成 / 失败，每秒刷新） ---------- */
+function _trTasks(){ try{ return JSON.parse(localStorage.getItem('ym_tr_tasks') || '[]') || []; }catch(e){ return []; } }
+function _trTasksSave(a){ try{ localStorage.setItem('ym_tr_tasks', JSON.stringify(a.slice(0, 60))); }catch(e){} }
+function trTaskUpsert(t){
+  try{
+    const a = _trTasks();
+    const i = a.findIndex(x => x && x.id === t.id);
+    if(i >= 0) a[i] = Object.assign({}, a[i], t, { started: a[i].started || Date.now(), updated: Date.now() });
+    else a.unshift(Object.assign({ started: Date.now(), updated: Date.now() }, t));
+    a.sort((x, y) => (y.started || 0) - (x.started || 0));
+    _trTasksSave(a);
+    _trTasksRefresh();
+  }catch(e){}
+}
+function _trTasksRefresh(){
+  const box = document.getElementById('lvtrlist'); if(!box) return;
+  const a = _trTasks();
+  const n = document.getElementById('lvtrn');
+  if(n) n.textContent = a.length ? ('中 ' + a.filter(x => x.st === 'run').length + ' · 完 ' + a.filter(x => x.st === 'done').length + ' · 败 ' + a.filter(x => x.st === 'err').length) : '';
+  if(!a.length){ box.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:4px 2px">还没有翻译任务。打开一篇 PDF 点「全文翻译成中文 PDF」就会出现在这。</div>'; return; }
+  box.innerHTML = a.slice(0, 20).map(x => {
+    const stTxt = x.st === 'run' ? ('翻译中' + (typeof x.pct === 'number' ? ' ' + x.pct + '%' : '')) : (x.st === 'done' ? '已完成' : '失败');
+    const col = x.st === 'run' ? '#2b6cb0' : (x.st === 'done' ? '#1f9d55' : '#c53030');
+    const sub = x.st === 'run' ? (x.label || '') : (x.st === 'done' ? (x.path ? ('→ ' + x.path) : '') : (x.err || ''));
+    const bw = (x.st === 'run' && typeof x.pct === 'number') ? ('<div style="height:4px;background:rgba(127,127,127,.22);border-radius:2px;margin-top:3px"><div style="height:100%;width:' + Math.min(100, Math.max(0, x.pct)) + '%;background:var(--accent);border-radius:2px"></div></div>') : '';
+    return '<div style="padding:6px 2px;border-bottom:1px solid var(--line);font-size:12px">'
+      + '<div style="line-height:1.4"><span style="font-weight:600">' + esc(String(x.title || x.id || '').slice(0, 60)) + '</span>'
+      + '<span style="float:right;color:' + col + '">' + stTxt + '</span></div>'
+      + (sub ? '<div style="color:#6b7280;margin-top:2px;word-break:break-all">' + esc(String(sub).slice(0, 120)) + '</div>' : '') + bw + '</div>';
+  }).join('');
+}
+setInterval(() => { try{ const lv = document.getElementById('libview'); if(lv && lv.style.display === 'flex') _trTasksRefresh(); }catch(e){} }, 1000);
 async function pdfFullTranslate(w){
   const box = document.getElementById('transmsg');
   const _bar = (pct, label) => '<div style="margin-top:4px;height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden"><div style="height:100%;width:' + Math.max(0, Math.min(100, pct)) + '%;border-radius:3px;background:var(--accent);transition:width .25s"></div></div>';
   const say = (t, pct) => {
     window._trProg = { label: String(t || ''), pct: (typeof pct === 'number' ? pct : null), at: Date.now() };
     if(box) box.innerHTML = esc(t) + (typeof pct === 'number' ? _bar(pct) : '');
+    try{ trTaskUpsert({ id: String(w.i || ''), title: String(w.t || ''), st: 'run', label: String(t || ''), pct: (typeof pct === 'number' ? pct : null) }); }catch(e){}
   };
   if(!w || !(w.pdfLocal || w.pdf)) return;
   const _tbk = 'tr:' + (w.i || '');
   if(_trBusySet.has(_tbk)) return;
   _trBusySet.add(_tbk);
   window._trErr = '';
+  try{ trTaskUpsert({ id: String(w.i || ''), title: String(w.t || ''), st: 'run', label: '开始…', pct: 0, err: '', path: '' }); }catch(e){}
   try{
+    await _trCacheInit();
     say('读取全文…', 3);
     const u8 = await pdfBytesFor(w);
     if(!window.YMPdfLayout) throw new Error('版面解析模块没加载（pdf_layout.js）');
     say('解析版面…', 5);
-    const lay = await YMPdfLayout.extract(u8.slice(), { maxPages: 300, onProg: (p, n) => say('解析版面 ' + p + ' / ' + n + ' 页…', 5 + Math.round(p * 12 / Math.max(1, n))) });
+    const lay = await YMPdfLayout.extract(u8.slice(), { maxPages: 2000, onProg: (p, n) => say('解析版面 ' + p + ' / ' + n + ' 页…', 5 + Math.round(p * 12 / Math.max(1, n))) });
     let pages = lay.pages || [];
+    if(lay.totalPages && lay.totalPages > pages.length) say('这份 PDF 共 ' + lay.totalPages + ' 页，只解析了前 ' + pages.length + ' 页…', 18);
     let totalChars = pages.reduce((a, p) => a + (p.chars || 0), 0), scanned = false;
     if(totalChars < 150){
       scanned = true;
@@ -1843,7 +2045,8 @@ async function pdfFullTranslate(w){
       else if(b.type === 'tbl') (b.rows || []).forEach(r => (r || []).forEach(c => { if(c && _trNeed(c)) cellTexts.push(c); }));
     }));
     const totalLen = paraTexts.reduce((a, t) => a + String(t).length, 0) + cellTexts.reduce((a, t) => a + String(t).length, 0);
-    if(totalLen > 500000) throw new Error('这篇太长（约 ' + Math.round(totalLen / 10000) + ' 万字），请分几份再翻');
+    if(totalLen > 8000000) throw new Error('这篇太长（约 ' + Math.round(totalLen / 10000) + ' 万字），超出单次上限 800 万字');
+    if(totalLen > 200000) say('超长文（约 ' + Math.round(totalLen / 10000) + ' 万字，约 ' + Math.ceil(totalLen / 1300) + ' 批）：边翻边落盘，万一断了再点一次会从断点接着翻', 30);
     if(!paraTexts.length && !cellTexts.length) throw new Error(scanned ? 'OCR 没识别出文字' : '这份 PDF 没提取到可翻译的文字（可能是纯图/纯公式页）');
     say('翻译正文…', 30);
     const paraMap = await _trTranslateMany(paraTexts, _TR_PARA_SYS + glossHint(), '⟪P⟫', (bat, total) => {
@@ -1857,6 +2060,15 @@ async function pdfFullTranslate(w){
       });
     }
     say('生成译文 PDF…', 95);
+    let r2 = null;
+    if(pages.length && pages.length <= 800){
+      try{
+        say('生成译文 PDF（原文页 + 译文页 交替）…', 95);
+        const ph2 = transPairHtml(w, pages, paraMap, cellMap);
+        r2 = await saveTransPdf(w, ph2, '译文', { pw: (pages[0] && pages[0].w) || 595.28, ph: (pages[0] && pages[0].h) || 793.7, orig: w.pdfLocal || '', pair: 1 });
+      }catch(e){ r2 = null; }
+    }
+    if(!(r2 && r2.ok)){
     let body = transBodyHead(w);
     if(w.zh) body += '<h2>标题与摘要译文</h2><div>' + YMPdfLayout.inline(w.zh) + '</div>';
     body += '<h2>正文译文（机翻，仅供参考）</h2>';
@@ -1874,7 +2086,8 @@ async function pdfFullTranslate(w){
         body += (b.type === 'h' ? '<h3>' + html + '</h3>' : '<p>' + html + '</p>');
       });
     });
-    const r2 = await saveTransPdf(w, transPageHtml(w.t, body), '译文');
+    r2 = await saveTransPdf(w, transPageHtml(w.t, body), '译文');
+    }
     if(r2 && r2.ok){
       w.zhpdf = r2.path;
       libPutZh(w);
@@ -1884,10 +2097,12 @@ async function pdfFullTranslate(w){
       if(state.sel === w.i) renderDetail();
       try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
     } else say('没存成：' + ((r2 && r2.error) || '未知原因'));
+    try{ trTaskUpsert({ id: String(w.i || ''), title: String(w.t || ''), st: (r2 && r2.ok) ? 'done' : 'err', pct: (r2 && r2.ok) ? 100 : null, path: (r2 && r2.path) || '', err: (r2 && r2.ok) ? '' : String((r2 && r2.error) || '没存成') }); }catch(e){}
     window._trProg = { label: '完成', pct: 100, at: Date.now(), done: true };
   }catch(e){
     const _m = aiErrHint((e && e.message) || e);
     window._trErr = _m;
+    try{ trTaskUpsert({ id: String(w.i || ''), title: String(w.t || ''), st: 'err', pct: null, err: _m }); }catch(e){}
     window._trProg = { label: '', pct: null, at: Date.now(), done: true };
     say('全文翻译没成：' + _m);
   }
@@ -3052,10 +3267,20 @@ function drawFieldMap(){
     items = [{key:'all', label:'全部', n: f.n || 0, fid: fmState.fid, sf:'', col:'#8fa3ff', kind:'sub'}];
     (f.subs || []).forEach((s,i)=> items.push({key:'s'+i, label: s.zh || s.name, n: s.n, fid: fmState.fid, sf: s.name, col: fmColor(String(i + 3)), kind:'sub'}));
   } else {
-    const useOn = (typeof onlineMode === 'function' && onlineMode() && _oaJournalsOnline && _oaJournalsOnline.length);
-    const J = useOn ? _oaJournalsOnline : (window.YM_JOURNALS || []);
+    const on = (typeof onlineMode === 'function' && onlineMode());
+    const useOn = on && _oaJournalsOnline && _oaJournalsOnline.length;
     const q = (fmState.q || '').toLowerCase();
-    items = J.filter(j => !q || j.name.toLowerCase().includes(q)).slice(0, 40)
+    let J = useOn ? _oaJournalsOnline.slice() : (window.YM_JOURNALS || []);
+    if(useOn){
+      // 联网那 200 条只是 OpenAlex group_by 的前 200，剩下 5 万多种期刊要并本地索引 + 在线 sources 搜索
+      const _seen = new Set(J.map(x => String(x.name || '').toLowerCase()));
+      (window.YM_JOURNALS || []).forEach(j0 => { const k0 = String(j0.name || '').toLowerCase(); if(k0 && !_seen.has(k0)) { _seen.add(k0); J.push(j0); } });
+      if(q && q.length >= 2) _oaSearchJournals(q);
+      const hit = _oaJq[q] || [];
+      if(hit.length){ const _seen2 = new Set(J.map(x => String(x.name || '').toLowerCase())); hit.forEach(h0 => { const k0 = String(h0.name || '').toLowerCase(); if(k0 && !_seen2.has(k0)) { _seen2.add(k0); J.push(h0); } }); }
+    }
+    items = J.filter(j => !q || String(j.name || '').toLowerCase().includes(q))
+      .sort((a, b) => (b.n || 0) - (a.n || 0)).slice(0, 40)
       .map(j => ({key:'j'+j.name, label: j.name, n: j.n, jname: j.name, sid: j.sid || '', fmap: j.f, col:'#78a0ff', kind:'journal'}));
     if(!items.length && useOn) return;
   }
@@ -3531,6 +3756,18 @@ function fvSyncOnlineBtn(){
     b.title = on ? '当前：联网（OpenAlex 全库）· 点击切回本地 40 万篇' : '当前：本地 40 万篇 · 点击切到联网（OpenAlex 全库）';
   });
   try{ setBadge(); }catch(_){}
+}
+let _oaJq = {}, _oaJSearchBusy = '';
+async function _oaSearchJournals(q){
+  q = String(q || '').toLowerCase();
+  if(!q || q.length < 2 || _oaJq[q] || _oaJSearchBusy) return;
+  _oaJSearchBusy = q;
+  try{
+    const j = await oaGet('/sources?search=' + encodeURIComponent(q) + '&filter=type:journal&per-page=50&sort=works_count:desc&select=id,display_name,works_count');
+    _oaJq[q] = (j.results || []).map(s => ({ sid: String(s.id || '').split('/').pop(), name: s.display_name || '', n: s.works_count || 0 })).filter(x => x.name && x.sid);
+  }catch(e){ _oaJq[q] = []; }
+  _oaJSearchBusy = '';
+  try{ if((fmState.q || '').toLowerCase() === q) drawFieldMap(); }catch(e){}
 }
 async function _oaMaybeCounts(){
   if(!onlineMode()) return;
@@ -4254,6 +4491,7 @@ function openLibView(){
   document.getElementById('fieldview').style.display = 'none';
   document.getElementById('app').style.display = 'none';
   document.getElementById('libview').style.display = 'flex';
+  try{ _trTasksRefresh(); }catch(e){}
   if(!libSel && LIBS.length) libSel = LIBS[0].id;
   renderLibList(); renderLibMain();
 }
