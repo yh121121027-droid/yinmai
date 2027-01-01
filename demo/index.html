@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <script>(function(){try{if(localStorage.getItem("ym_theme")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}})();</script>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://api.openalex.org https://text.pollinations.ai https://api.siliconflow.cn https://open.bigmodel.cn https://openrouter.ai https://api.deepseek.com http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://api.openalex.org https://text.pollinations.ai https://api.siliconflow.cn https://open.bigmodel.cn https://openrouter.ai https://api.deepseek.com http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"/>
 <title>引脉 · 文献关系图谱 Demo</title>
 <link rel="icon" href="icon.png"/>
 <style>
@@ -561,6 +561,7 @@ html[data-theme="dark"] #schemepop{box-shadow:0 12px 30px rgba(0,0,0,.5)}
 <script src="data/subfield_terms.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="lib/pdf.min.js"></script>
+<script src="pdf_layout.js"></script>
 <script src="reader.js"></script>
 <script>
 "use strict";
@@ -1185,7 +1186,7 @@ async function pdfPreviewShow(w){
     if(_pdfCurId !== w.i) return;
     if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-    const doc = await pdfjsLib.getDocument({ data: u8.slice() }).promise;
+    const doc = await pdfjsLib.getDocument(Object.assign({ data: u8.slice() }, pdfDocOpts())).promise;
     if(_pdfCurId !== w.i) return;
     _pdfDocCur = { id: w.i, doc };
     await pdfPaintCur(false);
@@ -1565,8 +1566,17 @@ function transPageHtml(title, bodyHtml){
     + 'h1{font-size:16pt;line-height:1.5;margin:0 0 6pt}'
     + '.meta{font-size:9.5pt;color:#555;margin-bottom:12pt}'
     + 'h2{font-size:12.5pt;margin:14pt 0 6pt}'
+    + 'h3{font-size:11.5pt;margin:11pt 0 4pt;line-height:1.5}'
     + '.pg{font-size:8.5pt;color:#888;margin-top:12pt}'
-    + 'p{margin:0 0 7pt;text-align:justify}'
+    + 'p{margin:0 0 7pt;text-align:justify;orphans:2;widows:2}'
+    + 'sup,sub{font-size:.72em;line-height:0}'
+    + 'table.tb3{border-collapse:collapse;width:100%;margin:6pt 0 10pt;font-size:9.5pt;line-height:1.45;page-break-inside:avoid}'
+    + 'table.tb3 thead th{border-top:1.5pt solid #111;border-bottom:.75pt solid #111;padding:3pt 5pt;text-align:left;font-weight:600;vertical-align:bottom}'
+    + 'table.tb3 tbody td{padding:3pt 5pt;vertical-align:top;border:none}'
+    + 'table.tb3 tbody tr:last-child td{border-bottom:1.5pt solid #111}'
+    + 'table.tb3 td.num,table.tb3 th.num{text-align:center}'
+    + 'figure{margin:8pt 0 10pt;text-align:center;page-break-inside:avoid}'
+    + 'figure img{max-width:100%;height:auto}'
     + '</style></head><body>' + bodyHtml + '</body></html>';
 }
 async function saveTransPdf(w, html, tag){
@@ -1588,14 +1598,19 @@ async function autoZhPdf(w){
   if(r && r.ok){ w.zhpdf = r.path; if(state.sel === w.i) renderDetail(); try{ toast('译文 PDF 已存：' + r.path); }catch(_){} libPutZh(w); syncZhToLibs(w); }
   return r;
 }
+/* ---------- pdf.js 打开参数（wasm / cmap / 标准字体：扫描件图像解码、中文 CID 字体提取都要） ---------- */
+function pdfDocOpts(){
+  return { wasmUrl: 'lib/wasm/', cMapUrl: 'lib/cmaps/', cMapPacked: true, standardFontDataUrl: 'lib/standard_fonts/' };
+}
+
+/* ---------- 扫描件 OCR：渲成图交给「视觉模型」（同一个 OpenAI 兼容接口） ---------- */
 async function pdfOcrPages(u8, maxPages, onProg){
-  // 扫描件 OCR：把每页渲成图，交给「视觉模型」（同一个 OpenAI 兼容接口）
   const c = aiCfg();
   const vm = String(c.vision || '').trim();
   if(!vm) throw new Error('这份 PDF 没提取到文字（扫描件/图片版）。到「AI」里填「视觉模型」（如 glm-4v-flash / Qwen2.5-VL）再试');
   if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-  const doc = await pdfjsLib.getDocument({ data: u8 }).promise;
+  const doc = await pdfjsLib.getDocument(Object.assign({ data: u8 }, pdfDocOpts())).promise;
   const out = [];
   const n = Math.min(doc.numPages, maxPages || 20);
   for(let p = 1; p <= n; p++){
@@ -1614,20 +1629,50 @@ async function pdfOcrPages(u8, maxPages, onProg){
     for(let att = 0; att < 2 && !text; att++){
       const r = await _aiChat({ base: c.base, key: c.key, model: vm, messages: [
         { role: 'user', content: [
-          { type: 'text', text: '把这张论文页面图片里的文字完整转成纯文本，保留段落与公式符号；只输出文字，不要解释。' },
+          { type: 'text', text: '把这张论文页面图片里的文字完整转成纯文本，按原段落换行；上下标写成 ^{上标} 与 _{下标}；表格按行输出、单元格之间用 | 分隔；只输出文字，不要解释。' },
           { type: 'image_url', image_url: { url: dataUrl } }
         ] }
       ] });
       if(r && r.ok) text = String(r.text || '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '').trim();
     }
-    if(text) out.push({ p: p, t: text.replace(/\s+/g, ' ') });
+    if(text) out.push({ p: p, t: text });
   }
   return out;
 }
+
+/* OCR 文本 → 版面块（段落 / 标题 / 表格） */
+function ocrToBlocks(txt){
+  const lines = String(txt || '').replace(/\r/g, '').split(/\n+/).map(s => s.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
+  const out = [];
+  let cur = '', tbl = null;
+  const flushP = () => { if(cur.trim()) out.push({ type: 'p', text: cur.trim() }); cur = ''; };
+  const flushT = () => {
+    if(tbl && tbl.length >= 2) out.push({ type: 'tbl', rows: tbl, head: 1 });
+    else if(tbl && tbl.length === 1) out.push({ type: 'p', text: tbl[0].join(' | ') });
+    tbl = null;
+  };
+  for(const ln of lines){
+    const raw = ln.split('|').map(s => s.trim());
+    if(raw.length >= 2 && raw.filter(Boolean).length >= 2){
+      flushP();
+      if(!tbl) tbl = [];
+      tbl.push(raw);
+      continue;
+    }
+    flushT();
+    const isHead = /^(\d+(\.\d+)*\.?|[IVX]+\.|Fig\.?|Figure|Table|图|表)\s+\S/.test(ln) && ln.length < 90;
+    if(isHead){ flushP(); out.push({ type: 'h', text: ln }); continue; }
+    if(cur && /[。．.!?！？:：]$/.test(cur)) flushP();
+    cur += (cur ? ' ' : '') + ln;
+  }
+  flushT(); flushP();
+  return out;
+}
+
 async function pdfReadAllPages(u8){
   if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-  const doc = await pdfjsLib.getDocument({ data: u8 }).promise;
+  const doc = await pdfjsLib.getDocument(Object.assign({ data: u8 }, pdfDocOpts())).promise;
   const out = [];
   for(let p = 1; p <= doc.numPages; p++){
     const page = await doc.getPage(p);
@@ -1645,9 +1690,124 @@ function _trCachePut(t, v){
   try{
     const all = _trCacheAll(); all[_trKey(t)] = { v: String(v || ''), at: Date.now() };
     const ks = Object.keys(all);
-    if(ks.length > 120){ ks.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)); ks.slice(0, ks.length - 120).forEach(k => delete all[k]); }
+    if(ks.length > 160){ ks.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)); ks.slice(0, ks.length - 160).forEach(k => delete all[k]); }
     localStorage.setItem('ym_tr_cache', JSON.stringify(all));
   }catch(e){}
+}
+
+/* ---------- 全文翻译：版面解析 → 段落/表格分块翻译 → 三线表 + 插图 PDF ---------- */
+const _TR_PARA_SYS = '你是学术翻译。把用户给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；上下标写成 ^{…}（上标）与 _{…}（下标），例如 ^{12}C、H_{2}O、10^{-3}；输出纯文本：不要 Markdown、不要 LaTeX 公式符号、不要解释；文本里若有 ⟪P⟫ 分隔符，必须原样保留、不得增删。';
+const _TR_CELL_SYS = '你是学术翻译。下面是一篇论文表格里的单元格文本，单元格之间用 ⟦C⟧ 分隔。逐个译成简体中文（数字、单位、符号、化学式、缩写原样保留），严格保持 ⟦C⟧ 的数量与顺序不变；只输出译文，不要编号，不要解释。';
+function _trNeed(t){ return /[A-Za-z]{2,}/.test(String(t || '')); }
+async function _trAiText(c, sys, user){
+  let r = null;
+  for(let att = 0; att < 3 && !(r && r.ok); att++){
+    if(att){ const ws = (r && r.retryAfter) ? Math.min(70, r.retryAfter + 2) : 1200 * att; await new Promise(res => setTimeout(res, ws * 1000)); }
+    try{
+      r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
+        { role: 'system', content: sys },
+        { role: 'user', content: user }
+      ] });
+    }catch(e){ r = { ok: false, error: String((e && e.message) || e) }; }
+  }
+  return r || { ok: false, error: '未知原因' };
+}
+function _trSplit(txt, delim){
+  const core = String(delim).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(txt || '').split(new RegExp('\\s*' + core + '\\s*'));
+}
+async function _trTranslateMany(texts, sys, delim, onChunk){
+  const uniq = [], seen = new Set();
+  (texts || []).forEach(t => { t = String(t == null ? '' : t).trim(); if(!t || seen.has(t)) return; seen.add(t); uniq.push(t); });
+  const out = {}, todo = [];
+  for(const t of uniq){
+    if(!_trNeed(t)){ out[t] = t; continue; }
+    const hit = _trCacheGet(t);
+    if(hit){ out[t] = hit; continue; }
+    todo.push(t);
+  }
+  const LIMIT = 1300;
+  let i = 0, batchNo = 0, failN = 0, total = Math.max(1, Math.ceil(todo.length / 6));
+  while(i < todo.length){
+    const group = []; let len = 0;
+    while(i < todo.length){
+      const t = todo[i];
+      if(group.length && len + t.length + delim.length > LIMIT) break;
+      group.push(t); len += t.length + delim.length; i++;
+    }
+    batchNo++;
+    if(onChunk) onChunk(batchNo, total);
+    if(batchNo > 1) await new Promise(res => setTimeout(res, 800));
+    if(group.length === 1){
+      const r = await _trAiText(aiCfg(), sys, group[0]);
+      if(r && r.ok){
+        const v = String(r.text || '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '').trim();
+        if(v){ out[group[0]] = v; _trCachePut(group[0], v); failN = 0; continue; }
+      }
+      failN++;
+      if(failN >= 4) throw new Error('连续 ' + failN + ' 段翻译失败：' + ((r && r.error) || ''));
+      out[group[0]] = group[0];
+      continue;
+    }
+    const r = await _trAiText(aiCfg(), sys, group.join(delim));
+    let parts = null;
+    if(r && r.ok){
+      const txt = String(r.text || '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '').trim();
+      const p = _trSplit(txt, delim);
+      if(p.length === group.length) parts = p;
+    }
+    if(parts){
+      for(let k = 0; k < group.length; k++){
+        const v = String(parts[k] || '').trim();
+        if(v){ out[group[k]] = v; _trCachePut(group[k], v); }
+      }
+      failN = 0;
+      continue;
+    }
+    // 分隔符对不上：逐条单独译，保证不漏、不串段
+    for(const t of group){
+      const rr = await _trAiText(aiCfg(), sys, t);
+      if(rr && rr.ok){
+        const v = String(rr.text || '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '').trim();
+        if(v){ out[t] = v; _trCachePut(t, v); failN = 0; continue; }
+      }
+      failN++;
+      if(failN >= 6) throw new Error('连续 ' + failN + ' 次翻译失败：' + ((rr && rr.error) || ''));
+      out[t] = t;
+      await new Promise(res => setTimeout(res, 350));
+    }
+  }
+  return out;
+}
+function _trTableCellCls(tr){
+  const s = String(tr || '').trim();
+  if(!s || !/\d/.test(s)) return '';
+  return /^[\d\s.,%±+\-–—×·*()\[\]\/<>≤≥≈~^_·:；]*$/.test(s) ? 'num' : '';
+}
+function _trTableHtml(rows, cellMap, head){
+  rows = (rows || []).filter(r => r && r.length);
+  if(!rows.length) return '';
+  const cols = Math.max.apply(null, rows.map(r => r.length));
+  if(cols < 2) return '';
+  let h = '<table class="tb3">';
+  rows.forEach((r, ri) => {
+    const isHead = ri === 0 && head !== 0;
+    if(isHead) h += '<thead>';
+    else if(ri === (head === 0 ? 0 : 1)) h += '<tbody>';
+    h += '<tr>';
+    for(let c = 0; c < cols; c++){
+      const raw = String(r[c] == null ? '' : r[c]);
+      const tr = (cellMap && cellMap[raw]) || raw;
+      const cls = _trTableCellCls(tr);
+      const al = cls ? ' class="' + cls + '"' : '';
+      h += (isHead ? '<th' + al + '>' : '<td' + al + '>') + YMPdfLayout.inline(tr) + (isHead ? '</th>' : '</td>');
+    }
+    h += '</tr>';
+    if(isHead) h += '</thead>';
+  });
+  if(rows.length > (head === 0 ? 0 : 1)) h += '</tbody>';
+  h += '</table>';
+  return h;
 }
 async function pdfFullTranslate(w){
   const box = document.getElementById('transmsg');
@@ -1664,61 +1824,55 @@ async function pdfFullTranslate(w){
   try{
     say('读取全文…', 3);
     const u8 = await pdfBytesFor(w);
-    const pages = await pdfReadAllPages(u8.slice());
-    const chunks = [];
-    pages.forEach((pt, i) => {
-      const t = String(pt || '').replace(/\s+/g, ' ').trim();
-      if(t.length < 30) return;
-      for(let k = 0; k < t.length; k += 1800) chunks.push({ p: i + 1, t: t.slice(k, k + 1800) });
-    });
-    if(!chunks.length){
-      say('扫描件，视觉模型 OCR 识别中…', 10);
-      const ores = await pdfOcrPages(u8.slice(), 30, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…', 10 + Math.round(p2 * 60 / Math.max(1, n2))));
-      ores.forEach(o => {
-        const t = String(o.t || '');
-        if(t.length < 30) return;
-        for(let k = 0; k < t.length; k += 1800) chunks.push({ p: o.p, t: t.slice(k, k + 1800) });
-      });
-      if(!chunks.length) throw new Error('OCR 没识别出文字（检查 OCR Key / 扫描清晰度）');
+    if(!window.YMPdfLayout) throw new Error('版面解析模块没加载（pdf_layout.js）');
+    say('解析版面…', 5);
+    const lay = await YMPdfLayout.extract(u8.slice(), { maxPages: 300, onProg: (p, n) => say('解析版面 ' + p + ' / ' + n + ' 页…', 5 + Math.round(p * 12 / Math.max(1, n))) });
+    let pages = lay.pages || [];
+    let totalChars = pages.reduce((a, p) => a + (p.chars || 0), 0), scanned = false;
+    if(totalChars < 150){
+      scanned = true;
+      say('扫描件，视觉模型 OCR 识别中…', 20);
+      const ores = await pdfOcrPages(u8.slice(), 30, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…', 20 + Math.round(p2 * 40 / Math.max(1, n2))));
+      if(!ores.length) throw new Error('OCR 没识别出文字（检查 AI 配置里的「视觉模型」与 Key / 扫描清晰度）');
+      pages = ores.map(o => ({ no: o.p, blocks: ocrToBlocks(o.t) }));
     }
-    const totalLen = chunks.reduce((a, c) => a + c.t.length, 0);
+    // 收集待译文本
+    const paraTexts = [], cellTexts = [];
+    pages.forEach(p => (p.blocks || []).forEach(b => {
+      if(b.type === 'h' || b.type === 'p') paraTexts.push(b.text);
+      else if(b.type === 'tbl') (b.rows || []).forEach(r => (r || []).forEach(c => { if(c && _trNeed(c)) cellTexts.push(c); }));
+    }));
+    const totalLen = paraTexts.reduce((a, t) => a + String(t).length, 0) + cellTexts.reduce((a, t) => a + String(t).length, 0);
     if(totalLen > 500000) throw new Error('这篇太长（约 ' + Math.round(totalLen / 10000) + ' 万字），请分几份再翻');
-    const c = aiCfg();
-    const out = [];
-    let failN = 0;
-    for(let i = 0; i < chunks.length; i++){
-      if(i) await new Promise(res => setTimeout(res, 800));
-      say('全文翻译 ' + (i + 1) + ' / ' + chunks.length + ' 段…', 15 + Math.round(i * 75 / chunks.length));
-      const _hit = _trCacheGet(chunks[i].t);
-      if(_hit){ out.push({ p: chunks[i].p, t: _hit }); continue; }
-      let r = null;
-      for(let att = 0; att < 3 && !(r && r.ok); att++){
-        if(att){ const w = (r && r.retryAfter) ? Math.min(70, r.retryAfter + 2) : 1200 * att; await new Promise(res => setTimeout(res, w * 1000)); }
-        try{
-          r = await _aiChat({ base: c.base, key: c.key, model: c.model, messages: [
-            { role: 'system', content: '你是学术翻译。把给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；只输出译文。' + glossHint() },
-            { role: 'user', content: chunks[i].t }
-          ]});
-        }catch(e){ r = { ok: false, error: String((e && e.message) || e) }; }
-      }
-      if(!(r && r.ok)){
-        failN++;
-        out.push({ p: chunks[i].p, t: '（本段翻译失败：' + ((r && r.error) || '未知原因') + '）' });
-        if(failN >= 4) throw new Error('连续 4 段翻译失败：' + ((r && r.error) || ''));
-        continue;
-      }
-      const _zh = String(r.text || '').trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
-      _trCachePut(chunks[i].t, _zh);
-      out.push({ p: chunks[i].p, t: _zh });
+    if(!paraTexts.length && !cellTexts.length) throw new Error(scanned ? 'OCR 没识别出文字' : '这份 PDF 没提取到可翻译的文字（可能是纯图/纯公式页）');
+    say('翻译正文…', 30);
+    const paraMap = await _trTranslateMany(paraTexts, _TR_PARA_SYS + glossHint(), '⟪P⟫', (bat, total) => {
+      say('翻译正文 ' + bat + ' / ' + total + ' …', 30 + Math.round(Math.min(1, bat / Math.max(1, total)) * 52));
+    });
+    let cellMap = {};
+    if(cellTexts.length){
+      say('翻译表格…', 86);
+      cellMap = await _trTranslateMany(cellTexts, _TR_CELL_SYS + glossHint(), '⟦C⟧', (bat, total) => {
+        say('翻译表格 ' + bat + ' / ' + total + ' …', 86 + Math.min(6, bat));
+      });
     }
     say('生成译文 PDF…', 95);
     let body = transBodyHead(w);
-    if(w.zh) body += '<h2>标题与摘要译文</h2><div>' + esc(w.zh) + '</div>';
+    if(w.zh) body += '<h2>标题与摘要译文</h2><div>' + YMPdfLayout.inline(w.zh) + '</div>';
     body += '<h2>正文译文（机翻，仅供参考）</h2>';
-    let curP = 0;
-    out.forEach(o => {
-      if(o.p !== curP){ curP = o.p; body += '<div class="pg">第 ' + o.p + ' 页</div>'; }
-      body += '<p>' + esc(o.t) + '</p>';
+    pages.forEach(p => {
+      body += '<div class="pg">第 ' + p.no + ' 页</div>';
+      (p.blocks || []).forEach(b => {
+        if(b.type === 'img'){
+          if(b.dataUrl) body += '<figure' + (b.fracW ? ' style="width:' + Math.round(Math.min(100, Math.max(35, b.fracW * 100))) + '%"' : '') + '><img src="' + b.dataUrl + '"></figure>';
+          return;
+        }
+        if(b.type === 'tbl'){ body += _trTableHtml(b.rows, cellMap, b.head); return; }
+        const tr = paraMap[b.text] || b.text;
+        const html = YMPdfLayout.inline(tr);
+        if(!html) return;
+        body += (b.type === 'h' ? '<h3>' + html + '</h3>' : '<p>' + html + '</p>');
+      });
     });
     const r2 = await saveTransPdf(w, transPageHtml(w.t, body), '译文');
     if(r2 && r2.ok){
@@ -4410,7 +4564,7 @@ function openLibGraph(lid, selId){
 async function readPdfText(buf){
   if(!window.pdfjsLib) throw new Error('pdf.js 没加载');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  const pdf = await pdfjsLib.getDocument(Object.assign({ data: buf }, pdfDocOpts())).promise;
   let text = '';
   const np = Math.min(pdf.numPages, 10);
   for(let p=1; p<=np; p++){

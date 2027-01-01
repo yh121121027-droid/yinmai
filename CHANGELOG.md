@@ -1,8 +1,9 @@
 # 更新日志
 
-## v0.2.7（2027-01-01，已发 GitHub Release v0.2.7）
 
-安全加固版：清掉 GitHub 代码扫描（code scanning）报的 11 条真问题（另有 2 条 P-256 误报、1 条低危 RC4 兜底保留）。
+## v0.2.8（2027-01-01，已发 GitHub Release v0.2.8）
+
+安全加固版（接在 v0.2.7 之后，含 v0.2.7 的扫描件/版面修复）：清掉 GitHub 代码扫描（code scanning）报的 11 条真问题（另有 2 条 P-256 误报、1 条低危 RC4 兜底保留）。
 
 - 修 XSS：我的文库列表拼 innerHTML 时 w.i 没转义，而 w.i 能来自别人给的构筑码 → 6 处全部 esc()，导入构筑码时还校验 w.i 只允许 A-Za-z0-9_.:-
 - 构筑码签名对不上时原来只提示、照样导入 → 现在直接中止导入
@@ -13,6 +14,14 @@
 - file:download 改流式读取（边读边判 80MB）+ 先看 content-length，不再先全塞内存
 - 更新包下载必须拿到同名 .sha256 并核对一致才算装得成；app:runInstaller 只运行本次下载且校验通过、且在 下载\引脉更新 里的 exe，运行前重算一次 sha256 比对
 - 登录口令不再作为命令行参数传给 ym_auth.exe，改走 stdin（原生 ym_auth.c 重编，stdin 与 argv 两种传法算出的 PBKDF2 哈希逐字节一致）
+
+## v0.2.7（2027-01-01，已发 GitHub Release v0.2.7）
+
+- 修「扫描件 PDF 原文空白」：pdfjs-dist 6.5 解 JBIG2 / JPEG2000 / ICC 图像要外挂 wasm，包里只带了 pdf.min.js + pdf.worker.min.js，wasm 缺失时渲染不抛错但整页纯白。现补进 `lib/wasm/`（jbig2.wasm、openjpeg.wasm、qcms_bg.wasm 等）、`lib/cmaps/`（中文 CID 字体文本提取，治乱码）、`lib/standard_fonts/`，所有 `getDocument` 统一走 `pdfDocOpts()` 传 `wasmUrl/cMapUrl/standardFontDataUrl`，CSP `script-src` 加 `'wasm-unsafe-eval'`。阅读器与左侧 PDF 预览同样生效。
+- 新增 `demo/pdf_layout.js`（版面解析）：按字号/基线重建行与段落（不再把整页空格压平成一大段）、识别上下标写成 `^{…}`/`_{…}`、按竖直空带识别双栏并按「通栏带内先左后右」排阅读顺序、按列锚点对齐识别文字型表格、按图片 XObject 与矢量路径 bbox 聚类插图区域并从整页渲染里裁出图片（图区内的坐标刻度文字不再重复进正文）。
+- 全文翻译管线重写：版面块（标题/段落/表格/插图）→ 段落按 `⟪P⟫`、表格单元格按 `⟦C⟧` 分批送模型（≤1300 字/批，分隔符数量对不上自动逐条重译，纯数字符号单元格跳过），译文统一经 `YMPdfLayout.inline()` 把 `^{}`/`_{}`、Unicode 上下标、残留 LaTeX 与 Markdown 转成 `<sup>/<sub>/<b>`，并清私有区字符/连字/软连字符。
+- 译文 PDF 排版：表格输出三线表（顶线 1.5pt、表头下细线 0.75pt、底线 1.5pt、无竖线，数字列居中），插图按原宽度比例以 `<figure>` 嵌入，段落/标题分开。
+- 扫描件 OCR 分支改为保留换行分段；`|` 分隔的表格行直接还原成表格。
 
 ## v0.2.6-1（0.2.6.1；electron-builder 只认三段 semver，版本字段写作 0.2.6-1）（2026-12-31，已发 GitHub Release v0.2.6-1）
 
