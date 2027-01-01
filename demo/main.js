@@ -142,8 +142,10 @@ function nativeExe(){
   if (p.indexOf('app.asar') >= 0) p = p.replace('app.asar', 'app.asar.unpacked');
   return p;
 }
-function runNative(args){
-  const r = spawnSync(nativeExe(), args, { encoding: 'utf8', timeout: 20000, windowsHide: true });
+function runNative(args, input){
+  const ob = { encoding: 'utf8', timeout: 20000, windowsHide: true };
+  if (input !== undefined) ob.input = String(input);
+  const r = spawnSync(nativeExe(), args, ob);
   return { code: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
 }
 let _devKey = null;
@@ -156,12 +158,12 @@ function devKey(){
   return _devKey;
 }
 ipcMain.handle('auth:hash', (_e, { pw, salt }) => {
-  const r = runNative(['hash', String(pw || ''), String(salt || ''), '120000']);
+  const r = runNative(['hash', '-', String(salt || ''), '120000'], String(pw || '') + '\n');
   if (r.code !== 0) return { ok: false, error: r.err || ('exit ' + r.code) };
   return { ok: true, hash: r.out };
 });
 ipcMain.handle('auth:verify', (_e, { pw, salt, hash }) => {
-  const r = runNative(['verify', String(pw || ''), String(salt || ''), String(hash || ''), '120000']);
+  const r = runNative(['verify', '-', String(salt || ''), String(hash || ''), '120000'], String(pw || '') + '\n');
   return { ok: r.code === 0 };
 });
 // 落盘加密：优先系统钥匙串/DPAPI（Electron safeStorage），不可用时退回原生 RC4 流
@@ -231,6 +233,7 @@ ipcMain.handle('file:download', async (_e, payload) => {
     const p = payload || {};
     const url = String(p.url || '');
     if (!/^https?:\/\//i.test(url)) return { ok: false, error: '链接不对' };
+    if (!_urlOk(url)) return { ok: false, error: '只允许公网 http(s) 链接' };
     const dir = path.join(app.getPath('downloads'), '引脉文献');
     fs.mkdirSync(dir, { recursive: true });
     let fn = String(p.name || 'paper.pdf').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110);
@@ -240,7 +243,25 @@ ipcMain.handle('file:download', async (_e, payload) => {
     if (fs.existsSync(fp)) fp = path.join(dir, fn.replace(/\.pdf$/i, '') + '_' + Date.now().toString(36) + '.pdf');
     const res = await _fetchT(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } }, 60000);
     if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
-    const buf = Buffer.from(await res.arrayBuffer());
+    if (!_urlOk(res.url || url)) return { ok: false, error: '跳到内网地址了，已拒绝' };
+    const cl = Number(res.headers.get('content-length') || 0) || 0;
+    if (cl > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
+    let buf;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const rd = res.body.getReader(); const ch = []; let got = 0;
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        if (value && value.length) {
+          got += value.length;
+          if (got > 80 * 1024 * 1024) { try { await rd.cancel(); } catch (e) {} return { ok: false, error: '文件太大（>80MB）' }; }
+          ch.push(Buffer.from(value));
+        }
+      }
+      buf = Buffer.concat(ch);
+    } else {
+      buf = Buffer.from(await res.arrayBuffer());
+    }
     if (buf.length > 80 * 1024 * 1024) return { ok: false, error: '文件太大（>80MB）' };
     if (buf.slice(0, 5).toString() !== '%PDF-') return { ok: false, error: '返回的不是 PDF（出版商拦了/是网页），可点 DOI 链接手动下' };
     fs.writeFileSync(fp, buf);
@@ -265,16 +286,54 @@ ipcMain.handle('file:savepdfas', async (_e, payload) => {
     return { ok: true, path: r.filePath };
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
+// 只许读内容文件（pdf/txt/md/json），系统目录、其它 AppData 一律不读
+function _readPathOk(p){
+  const s = path.resolve(String(p || ''));
+  if (!/\.(pdf|txt|md|json)$/i.test(s)) return false;
+  const low = s.toLowerCase();
+  const deny = [process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData, process.env.ALLUSERSPROFILE].filter(Boolean);
+  if (deny.some(d => low.startsWith(path.resolve(String(d)).toLowerCase() + path.sep))) return false;
+  const ad = path.resolve(app.getPath('appData')).toLowerCase();
+  const ud = path.resolve(app.getPath('userData')).toLowerCase();
+  if (low.startsWith(ad + path.sep) && !low.startsWith(ud)) return false;
+  return true;
+}
 ipcMain.handle('file:read', async (_e, p) => {
-  try { const b = fs.readFileSync(String(p)); return { ok: true, data: new Uint8Array(b) }; }
+  try {
+    if (!_readPathOk(p)) return { ok: false, error: '这个路径不在允许读取的范围里' };
+    const b = fs.readFileSync(String(p)); return { ok: true, data: new Uint8Array(b) };
+  }
   catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
+// SSRF 防护：只抓公网 http(s)，localhost / 内网段 / IPv6 字面量一律挡
+function _hostBlocked(h){
+  h = String(h || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || /\.(local|internal|localhost)$/.test(h)) return true;
+  if (h.indexOf(':') >= 0) return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+    const p = h.split('.').map(Number);
+    if (p[0] === 0 || p[0] === 10 || p[0] === 127 || p[0] >= 224) return true;
+    if (p[0] === 169 && p[1] === 254) return true;
+    if (p[0] === 192 && p[1] === 168) return true;
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
+    return false;
+  }
+  return false;
+}
+function _urlOk(u){
+  try { const x = new URL(String(u)); if (!/^https?:$/.test(x.protocol)) return false; return !_hostBlocked(x.hostname); }
+  catch (e) { return false; }
+}
 ipcMain.handle('file:fetchbytes', async (_e, url) => {
   try {
     const u = String(url || '');
     if (!/^https?:\/\//i.test(u)) return { ok: false, error: '链接不对' };
+    if (!_urlOk(u)) return { ok: false, error: '只允许公网 http(s) 链接' };
     const res = await _fetchT(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36', 'Accept': 'application/pdf,*/*' } }, 180000);
     if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
+    if (!_urlOk(res.url || u)) return { ok: false, error: '跳到内网地址了，已拒绝' };
     const total = Number(res.headers.get('content-length') || 0) || 0;
     let buf;
     if (res.body && typeof res.body.getReader === 'function') {
@@ -483,6 +542,7 @@ ipcMain.handle('app:update', async () => {
   }
 });
 // 下载更新安装包到 下载\引脉更新\，然后启动安装器
+const _dlOk = new Map();   // 本进程下载并通过 SHA-256 校验的安装包：绝对路径 → sha256
 // 更新包下载：直连 GitHub release-assets 在某些网络是 0 字节/卡死 → 失败或 25 秒没新数据就换镜像源重试
 ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
   try {
@@ -558,12 +618,23 @@ ipcMain.handle('app:downloadUpdate', async (_e, payload) => {
       } catch (e) {}
     }
     fs.writeFileSync(fp, ok.buf);
+    if (!verified) return { ok: false, error: '没拿到 .sha256 校验文件，安装包已存到 ' + fp + '，没有自动运行' };
+    _dlOk.set(path.resolve(fp), ok.sha);
     return { ok: true, path: fp, bytes: ok.buf.length, verified, total: ok.total, viaMirror: ok.src > 0 };
   } catch (e) { return { ok: false, error: (e && e.name === 'AbortError') ? '下载超时' : String((e && e.message) || e) }; }
 });
 ipcMain.handle('app:runInstaller', async (_e, p) => {
   try {
-    const err = await shell.openPath(String(p || ''));
+    const rp = path.resolve(String(p || ''));
+    const want = _dlOk.get(rp);
+    if (!want) return { ok: false, error: '拒绝运行：只运行刚下载并校验过 SHA-256 的更新包' };
+    if (!/\.exe$/i.test(rp)) return { ok: false, error: '拒绝运行：不是 exe 安装包' };
+    const dir = path.resolve(path.join(app.getPath('downloads'), '引脉更新'));
+    if (rp.toLowerCase().indexOf((dir + path.sep).toLowerCase()) !== 0) return { ok: false, error: '拒绝运行：不在 下载\\引脉更新 目录里' };
+    if (!fs.existsSync(rp)) return { ok: false, error: '安装包不在了：' + rp };
+    const h2 = crypto.createHash('sha256').update(fs.readFileSync(rp)).digest('hex');
+    if (h2 !== want) return { ok: false, error: '安装包下载后被改动过，拒绝运行（请重新检查更新）' };
+    const err = await shell.openPath(rp);
     if (err) return { ok: false, error: err };
     setTimeout(() => { try { app.quit(); } catch (e) {} }, 1200);   // 让安装器能替换文件
     return { ok: true };

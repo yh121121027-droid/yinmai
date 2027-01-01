@@ -73,8 +73,17 @@ int wmain(int argc, wchar_t **argv){
         unsigned char salt[64], out[32]; char hex[80];
         int sl = unhex(a[3], salt, sizeof(salt));
         unsigned long long it = (argc >= 5) ? (unsigned long long)atoll(a[4]) : 120000ULL;
+        const char *pw = a[2];
+        char pwbuf[2048];
+        if (!strcmp(pw, "-")) {           /* 从标准输入读口令，避免出现在命令行里 */
+            size_t L;
+            if (!fgets(pwbuf, sizeof(pwbuf), stdin)) return 2;
+            L = strlen(pwbuf);
+            while (L && (pwbuf[L-1] == '\n' || pwbuf[L-1] == '\r')) pwbuf[--L] = 0;
+            pw = pwbuf;
+        }
         if (sl < 0) { fprintf(stderr, "bad salt hex\n"); return 2; }
-        if (pbkdf2_sha256((const unsigned char *)a[2], (int)strlen(a[2]), salt, sl, it, out, 32) != 0){
+        if (pbkdf2_sha256((const unsigned char *)pw, (int)strlen(pw), salt, sl, it, out, 32) != 0){
             fprintf(stderr, "pbkdf2 failed\n"); return 1;
         }
         tohex(out, 32, hex);
@@ -85,8 +94,17 @@ int wmain(int argc, wchar_t **argv){
         unsigned char salt[64], out[32]; char hex[80];
         int sl = unhex(a[3], salt, sizeof(salt));
         unsigned long long it = (argc >= 6) ? (unsigned long long)atoll(a[5]) : 120000ULL;
+        const char *pw = a[2];
+        char pwbuf[2048];
+        if (!strcmp(pw, "-")) {
+            size_t L;
+            if (!fgets(pwbuf, sizeof(pwbuf), stdin)) return 2;
+            L = strlen(pwbuf);
+            while (L && (pwbuf[L-1] == '\n' || pwbuf[L-1] == '\r')) pwbuf[--L] = 0;
+            pw = pwbuf;
+        }
         if (sl < 0) return 2;
-        if (pbkdf2_sha256((const unsigned char *)a[2], (int)strlen(a[2]), salt, sl, it, out, 32) != 0) return 1;
+        if (pbkdf2_sha256((const unsigned char *)pw, (int)strlen(pw), salt, sl, it, out, 32) != 0) return 1;
         tohex(out, 32, hex);
         return (strcmp(hex, a[4]) == 0) ? 0 : 1;
     }

@@ -1,5 +1,19 @@
 # 更新日志
 
+## v0.2.7（2027-01-01，已发 GitHub Release v0.2.7）
+
+安全加固版：清掉 GitHub 代码扫描（code scanning）报的 11 条真问题（另有 2 条 P-256 误报、1 条低危 RC4 兜底保留）。
+
+- 修 XSS：我的文库列表拼 innerHTML 时 w.i 没转义，而 w.i 能来自别人给的构筑码 → 6 处全部 esc()，导入构筑码时还校验 w.i 只允许 A-Za-z0-9_.:-
+- 构筑码签名对不上时原来只提示、照样导入 → 现在直接中止导入
+- 端到端私信加密失败时原来回退明文保存 → 改成提示失败、不保存
+- ZIP 导入先看解压后大小（单文件 40MB / 合计 150MB 上限），挡压缩炸弹
+- file:read 只许读 pdf/txt/md/json，屏蔽 Windows、Program Files、ProgramData 以及除自己 userData 外的整个 AppData
+- 联网取 PDF 加公网校验：localhost、127/10/172.16/192.168/169.254/100.64 段与 IPv6 字面量一律挡掉，跳转后再验一次
+- file:download 改流式读取（边读边判 80MB）+ 先看 content-length，不再先全塞内存
+- 更新包下载必须拿到同名 .sha256 并核对一致才算装得成；app:runInstaller 只运行本次下载且校验通过、且在 下载\引脉更新 里的 exe，运行前重算一次 sha256 比对
+- 登录口令不再作为命令行参数传给 ym_auth.exe，改走 stdin（原生 ym_auth.c 重编，stdin 与 argv 两种传法算出的 PBKDF2 哈希逐字节一致）
+
 ## v0.2.6-1（0.2.6.1；electron-builder 只认三段 semver，版本字段写作 0.2.6-1）（2026-12-31，已发 GitHub Release v0.2.6-1）
 
 - 修「同作者永远只有本地那几篇」：联网时点开作品，按第一作者 OpenAlex ID 拉 `filter=author.id:{aid}` 被引前 25 条存进 `w.sau`，同作者小节用 refRow 渲染（本地有的直接列、没有的带「＋ 取题录」），标题上又有「全部取题录」可批量补。

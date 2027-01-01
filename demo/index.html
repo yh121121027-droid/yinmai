@@ -657,7 +657,7 @@ function renderSide(){
   const pool = poolWorks();
   const hot = pool.slice().sort((a,b)=>b.c-a.c).slice(0,30);
   $('#nhot').textContent = pool.length + ' 篇';
-  $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot${seenCls(w.i)}" data-id="${w.i}">
+  $('#hotlist').innerHTML = hot.map((w,i) => `<div class="hot${seenCls(w.i)}" data-id="${esc(w.i)}">
       <div class="rk">${i+1}</div>
       <div><div class="tt">${esc(w.t)}</div>
       <div class="mt">${w.y||'—'} · 被引 ${fmtC(w.c)}</div></div></div>`).join('');
@@ -2596,8 +2596,9 @@ document.getElementById('lvdeck').onclick = () => {
       if(!j || !Array.isArray(j.works)){ msg('构筑码里没有论文'); return; }
       let sigOk = null;
       if(j.sig && j.by && j.by.sigPub){ const _o = Object.assign({}, j); delete _o.sig; sigOk = await _verifyText(JSON.stringify(_o), j.sig, j.by.sigPub); }
+      if(sigOk === false){ msg('作者签名对不上（内容可能被改过），已停止导入'); return; }
       const L = libCreate((j.name || '导入的构筑').slice(0, 60) + ' · 来自' + ((j.by && j.by.name) || '匿名'));
-      j.works.slice(0, 2000).forEach(w => { if(w && w.i) libAddWork(L, { i: w.i, t: w.t || '', y: w.y || '', c: w.c || 0, a: w.a || '', doi: w.doi || '' }); });
+      j.works.slice(0, 2000).forEach(w => { const wid = String((w && w.i) || ''); if(!/^[A-Za-z0-9_.:\-]{1,48}$/.test(wid)) return; libAddWork(L, { i: wid, t: String(w.t || '').slice(0, 300), y: String(w.y || '').slice(0, 12), c: Number(w.c) || 0, a: w.a || '', doi: String(w.doi || '').slice(0, 200) }); });
       saveLibs(); renderLibList(); renderLibMain();
       msg('已导入 ' + L.works.length + ' 篇 → 新文库「' + L.name + '」' + (sigOk === true ? ' · 作者签名已验证' : (sigOk === false ? ' · ⚠ 签名无效（可能被改过）' : ' · 无签名'))) ;
       const by = j.by || null; const box = document.getElementById('deckBy');
@@ -2645,7 +2646,10 @@ function openDm(by){
     try{
       if(e2e){ rec.box = await _dmEncrypt(t.slice(0, 500), by.dhPub); rec.did = by.did || ''; }
       else rec.text = t.slice(0, 500);
-    }catch(e){ rec.text = t.slice(0, 500); }
+    }catch(e){
+      if(e2e){ document.getElementById('dmMsg').textContent = '加密失败，这条没有保存（不会用明文顶替）'; return; }
+      rec.text = t.slice(0, 500);
+    }
     const a = dmsAll(); a.push(rec); dmsSave(a);
     document.getElementById('dmText').value = '';
     document.getElementById('dmMsg').textContent = e2e ? '已加密并存入本机发件箱（未联网投递）' : '已存到本机（草稿，未联网发送）';
@@ -4115,7 +4119,7 @@ function renderLibMain(){
   document.getElementById('lvmeta').textContent = L.works.length + ' 篇 · 建库 ' + new Date(L.created || Date.now()).toLocaleDateString();
   const box = document.getElementById('lvworks');
   box.innerHTML = L.works.length ? L.works.map(w =>
-      '<div class="lvw' + seenCls(w.i) + '" data-i="' + w.i + '"><input type="checkbox" class="lvchk" data-i="' + w.i + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + (w.zhpdf ? ' · <span style="color:#1F6FD0">译文✓</span>' : '') + '</div></div><button class="lvdelw" data-zhview="' + w.i + '" title="查看译文（没有就现场翻译）">看译文</button><button class="lvdelw" data-read="' + w.i + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + w.i + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + w.i + '">移出</button></div>').join('')
+      '<div class="lvw' + seenCls(w.i) + '" data-i="' + esc(w.i) + '"><input type="checkbox" class="lvchk" data-i="' + esc(w.i) + '" style="margin-right:6px;flex:none"/><div style="flex:1"><div class="t">' + esc((w.t || '').slice(0, 130)) + '</div><div class="m">' + (w.y || '—') + ' · ' + esc((w.au || []).map(a => a[1]).slice(0, 4).join(', ') || '作者未识别') + (w.sf ? ' · ' + esc(sfZh(w.sf)) : '') + (w.a ? '' : ' · 无摘要') + (w.src ? ' · ' + esc(w.src) : '') + (w.zhpdf ? ' · <span style="color:#1F6FD0">译文✓</span>' : '') + '</div></div><button class="lvdelw" data-zhview="' + esc(w.i) + '" title="查看译文（没有就现场翻译）">看译文</button><button class="lvdelw" data-read="' + esc(w.i) + '" title="打开阅读器：缩放 / 原文译文对照 / 高亮批注">读</button><button class="lvdelw" data-tr="' + esc(w.i) + '" title="全文翻译成中文 PDF">译</button><button class="lvdelw" data-del="' + esc(w.i) + '">移出</button></div>').join('')
     : '<div class="tip">还没有文章：回图谱里点开一篇，点「＋加入文库」；或点上面「导入 PDF / ZIP」。</div>';
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { L.works = L.works.filter(x => x.i !== b.dataset.del); saveLibs(); renderLibMain(); renderLibList(); });
   box.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { const w0 = L.works.find(x => x.i === b.dataset.read); if(w0) openReaderForWork(w0); });
@@ -4496,9 +4500,13 @@ async function importFiles(files){
     try{
       if(/\.zip$/i.test(nm)){
         const z = await JSZip.loadAsync(f);
+        let _zBytes = 0;
         for(const k of Object.keys(z.files)){
           const zf = z.files[k];
           if(zf.dir) continue;
+          const _sz = (zf._data && Number(zf._data.uncompressedSize)) || 0;
+          if(_sz > 40 * 1024 * 1024 || _zBytes + _sz > 150 * 1024 * 1024){ toast('压缩包解开后太大，已跳过：' + k); continue; }
+          _zBytes += _sz;
           if(/\.pdf$/i.test(k)) items.push({name: k.split('/').pop(), buf: await zf.async('arraybuffer')});
           else if(/\.(txt|md)$/i.test(k)) items.push({name: k.split('/').pop(), text: await zf.async('string')});
         }
