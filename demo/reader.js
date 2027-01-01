@@ -554,7 +554,7 @@
   async function makeCol(side, bytes) {
     if (!window.pdfjsLib) throw new Error('pdf.js 没加载');
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-    const doc = await window.pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+    const doc = await window.pdfjsLib.getDocument({ data: bytes.slice(), wasmUrl: 'lib/wasm/', cMapUrl: 'lib/cmaps/', cMapPacked: true, standardFontDataUrl: 'lib/standard_fonts/' }).promise;
     const col = {
       side, doc, pages: [], limit: 0, tok: 0, io: null, pageW: 0,
       sc: document.getElementById('ymrdrScroll' + side),
