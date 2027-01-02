@@ -73,7 +73,7 @@
     cd demo
     npm install --registry=https://registry.npmmirror.com
     双击 启动.bat
-    或直接装打好的包：dist/yinmai-1.0.0-setup.exe
+    或直接装打好的包：dist/yinmai-1.0.1-setup.exe
 
 （可选）查询服务：
 
@@ -161,15 +161,15 @@
 
 ## 安装与校验
 
-下载 Release 里的 `yinmai-1.0.0-setup.exe`（Windows 10/11 x64）双击安装。
+下载 Release 里的 `yinmai-1.0.1-setup.exe`（Windows 10/11 x64）双击安装。
 
 - 未购买代码签名证书，Windows 首次运行会提示「未知发布者 / SmartScreen 已保护你的电脑」→ 点「更多信息 → 仍要运行」。这是未签名程序的正常提示。
 - 校验安装包（下载后建议比对）：
 
-      certutil -hashfile yinmai-1.0.0-setup.exe SHA256
-      # 期望：a9b20533ff339852179e79f85fcd6e4c7672d7ef8164585843ff5194c903620e
+      certutil -hashfile yinmai-1.0.1-setup.exe SHA256
+      # 期望：508623d2d45a3ddab60dd9d6ed49f78e1e964d21cdd13b9836fb6b7ce1ab4129
 
-  也可以直接比对 Release 附件里的 `yinmai-1.0.0-setup.exe.sha256`（同名同值）。
+  也可以直接比对 Release 附件里的 `yinmai-1.0.1-setup.exe.sha256`（同名同值）。
 
 ## 许可证
 
@@ -190,7 +190,7 @@
 
 - 顶栏「更新」或启动 6 秒后静默检查；发现新版本 → 下载安装包到 `下载\引脉更新\` → 启动安装器。
 - Release 附件附带同名 `.sha256`；下载完成后应用会拉取并比对，不一致直接丢包报错。
-- 本地生成校验：`certutil -hashfile yinmai-1.0.0-setup.exe SHA256`
+- 本地生成校验：`certutil -hashfile yinmai-1.0.1-setup.exe SHA256`
 - 更新不丢账号：数据在 `%APPDATA%\yinmai-demo`（localStorage / 文库 / oa_cache）。⚠️ 不要给 package.json 加顶层 `productName`——那会把数据目录改成 `%APPDATA%\引脉`，等于丢掉老用户的账号。更新前应用会自动把 `ym_*` 本地数据快照到 `%APPDATA%\yinmai-demoackup\preupdate-*.json`（保留最近 5 份）。
 
 ## CI
