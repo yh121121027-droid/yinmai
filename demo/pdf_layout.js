@@ -140,7 +140,7 @@
     }
     if (!isFinite(x0)) { x0 = 0; x1 = 0; }
     L.x0 = x0; L.x1 = x1;
-    L.text = segsText(segs, dom);
+    L.text = untrack(segsText(segs, dom));
     // 单元格切分（大间隔）
     var cellGap = Math.max(1.7 * dom, 11);
     var cells = [], cur = null, prevEnd = null;
@@ -158,12 +158,24 @@
     L.cells = cells.length >= 2 ? cells : null;
   }
 
+  /* 加宽字距的排版文字（"D E C  2 0 2 6" 这类）还原成正常词：双空格分组，组内单字符去空格 */
+  function untrack(s) {
+    var t = String(s || '');
+    if (!t) return t;
+    var sp = (t.match(/ /g) || []).length;
+    if (sp / t.length < 0.22) return t;
+    return t.split(/\s{2,}/).map(function (g) {
+      var parts = g.split(' ');
+      if (parts.length >= 2 && parts.every(function (x) { return x.length <= 1; })) return parts.join('');
+      return g;
+    }).join(' ');
+  }
   function segsText(segs, dom) {
     var out = '', prevEnd = null, pendSp = false;
     for (var i = 0; i < segs.length; i++) {
       var sg = segs[i];
       if (sg.kind === 'sp') { pendSp = true; continue; }
-      var t = sg.s.replace(/\s+/g, ' ');
+      var t = untrack(sg.s).replace(/\s+/g, ' ');
       if (sg.kind !== 'n') t = t.trim();
       if (!t) continue;
       if (!out) {
@@ -577,7 +589,7 @@
       var raw = Array.isArray(cur.text) ? cur.text.join(' ') : String(cur.text || '');
       var txt = raw.replace(/\s+/g, ' ').replace(/([A-Za-z0-9])\s*-\s+([a-z])/g, '$1$2').trim();
       if (txt.length >= 1) outBlocks.push({ kind: cur.heading ? 'h' : 'p', y: cur.y, text: txt,
-        box: { x0: cur.x0, x1: cur.x1, y0: cur.yMin, y1: cur.yMax, sz: cur.size } });
+        box: { x0: cur.x0, x1: cur.x1, y0: cur.yMin, y1: cur.yMax, sz: cur.size }, lines: cur.lines });
       cur = null;
     }
     for (var i2 = 0; i2 < groupLines.length; i2++) {
@@ -595,8 +607,9 @@
         else if (shortPrev) startNew = true;
         else if (indent) startNew = true;
       }
-      if (startNew) { flush(); cur = { text: [L.text], y: L.y, heading: heading, x0: L.x0, x1: L.x1, yMin: L.y, yMax: L.y, size: L.size }; }
+      if (startNew) { flush(); cur = { text: [L.text], y: L.y, heading: heading, x0: L.x0, x1: L.x1, yMin: L.y, yMax: L.y, size: L.size, lines: [{ x0: L.x0, x1: L.x1, y: L.y, sz: L.size }] }; }
       else {
+        if (cur.lines) cur.lines.push({ x0: L.x0, x1: L.x1, y: L.y, sz: L.size });
         var pt = cur.text[cur.text.length - 1], nt = L.text;
         var lastCh = pt.slice(-1), firstCh = nt.slice(0, 1);
         var glued = false;
@@ -840,7 +853,7 @@
         res.tables.forEach(function (t) { segs.push({ y: t.yTop, kind: 'tbl', tbl: t }); });
         var tmp = [];
         assembleParas(rest, tmp);
-        tmp.forEach(function (b) { segs.push({ y: b.y, kind: b.kind, text: b.text, box: b.box }); });
+        tmp.forEach(function (b) { segs.push({ y: b.y, kind: b.kind, text: b.text, box: b.box, lines: b.lines }); });
         segs.sort(function (a, b) { return b.y - a.y; });
         var ys = g.lines.map(function (L2) { return L2.y; });
         content.push({ y: (g.lines[0] && g.lines[0].y) || 0, segs: segs, side: g.side,
@@ -871,7 +884,7 @@
       c.segs.forEach(function (s) {
         if (s.kind === 'tbl') blocks.push({ type: 'tbl', rows: s.tbl.rows, head: 1, box: s.tbl.box || null });
         else if (s.kind === 'img') blocks.push({ type: 'img', dataUrl: s.dataUrl, fracW: s.fracW });
-        else if (s.text) blocks.push({ type: s.kind === 'h' ? 'h' : 'p', text: s.text, box: s.box || null });
+        else if (s.text) blocks.push({ type: s.kind === 'h' ? 'h' : 'p', text: s.text, box: s.box || null, lines: s.lines || null });
       });
     });
     return { no: pageNo, w: W, h: H, chars: chars, blocks: blocks };

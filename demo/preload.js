@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('ymFile', {
   read: (p) => ipcRenderer.invoke('file:read', p),
   savePdfAs: (p) => ipcRenderer.invoke('file:savepdfas', p),
   saveTransPdf: (p) => ipcRenderer.invoke('file:savetranspdf', p),
+  saveTransInplace: (p) => ipcRenderer.invoke('file:savetransinplace', p),
   storePdf: (p) => ipcRenderer.invoke('file:storepdf', p),
   pathForFile: (f) => { try { return webUtils.getPathForFile(f) || ''; } catch (e) { return ''; } },
   fetchBytes: (u) => ipcRenderer.invoke('file:fetchbytes', u),

@@ -1757,7 +1757,7 @@ function _trCachePut(t, v){
 }
 
 /* ---------- 全文翻译：版面解析 → 段落/表格分块翻译 → 三线表 + 插图 PDF ---------- */
-const _TR_PARA_SYS = '你是学术翻译。把用户给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；上下标写成 ^{…}（上标）与 _{…}（下标），例如 ^{12}C、H_{2}O、10^{-3}；输出纯文本：不要 Markdown、不要 LaTeX 公式符号、不要解释；文本里若有 ⟪P⟫ 分隔符，必须原样保留、不得增删。';
+const _TR_PARA_SYS = '你是学术翻译。把用户给的论文段落译成准确通顺的简体中文；保留公式、数字、单位和文献引用编号；术语首次出现时中文后括注英文；上下标写成 ^{…}（上标）与 _{…}（下标），例如 ^{12}C、H_{2}O、10^{-3}；中文作者的人名（拼音）写成对应的中文姓名（如 Xianglong Wang → 王祥龙），拿不准就保留原拼写；期刊名/出版社/机构名译成中文通名（Journal of Nuclear Materials → 《核材料杂志》，Elsevier → 爱思唯尔）；不管原文是句子还是短标签、版本号，都只输出译文本身，不要解释、不要回话；输出纯文本：不要 Markdown、不要 LaTeX 公式符号、不要解释；文本里若有 ⟪P⟫ 分隔符，必须原样保留、不得增删。';
 const _TR_CELL_SYS = '你是学术翻译。下面是一篇论文表格里的单元格文本，单元格之间用 ⟦C⟧ 分隔。逐个译成简体中文（数字、单位、符号、化学式、缩写原样保留），严格保持 ⟦C⟧ 的数量与顺序不变；只输出译文，不要编号，不要解释。';
 function _trNeed(t){ return /[A-Za-z]{2,}/.test(String(t || '')); }
 async function _trAiText(c, sys, user){
@@ -1963,6 +1963,44 @@ async function transLayoutHtml(w, pages, paraMap, cellMap, u8){
   return '<!doctype html><html><head><meta charset="utf-8">' + transLayoutCss() + '<style>' + pgsz + '</style></head><body>' + body + '</body></html>';
 }
 /* ---------- 方案 A：原文页（原样）+ 译文页（重排）交替装订 ---------- */
+/* ---------- 原位译文（pdf2zh 式）：白底盖原文块 + 原框重排译文；图/公式/表格不动 ---------- */
+/* 把 inline() 产出的 <sup>/<sub>/<b> 压成纯文本：上下标数字/符号换 Unicode 上下标字符，其余标签去掉 */
+function _ipPlainHtml(h){
+  const SUB = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','=':'₌','(':'₍',')':'₎'};
+  const SUP = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','=':'⁼','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ'};
+  const map=(x,M)=>String(x).split('').map(c=>M[c]||c).join('');
+  return String(h||'')
+    .replace(/<sub>(.*?)<\/sub>/gi, (m,x)=>String(x))
+    .replace(/<sup>(.*?)<\/sup>/gi, (m,x)=>String(x))
+    .replace(/<[^>]+>/g,'')
+    .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
+}
+function inplaceOps(pages, paraMap){
+  const out = [];
+  pages.forEach((pg, i) => {
+    const ops = [];
+    (pg.blocks || []).forEach(b => {
+      if(b.type !== 'h' && b.type !== 'p') return;
+      const box = b.box;
+      if(!box) return;
+      let tr = _ipPlainHtml(YMPdfLayout.inline(String(paraMap[b.text] || b.text || ''))).replace(/\s+/g, ' ').trim();
+      if(String(tr).length > Math.max(120, 3 * String(b.text || '').length)) return;   // 模型回废话/解释 → 不替换，保留原文
+      if(!tr) return;
+      if(!/[\u4e00-\u9fff]/.test(tr) && !_trNeed(tr)) return;   // 没翻出来（纯数字/短符号）→ 不动原文
+      const sz = box.sz || 10;
+      const ls = (b.lines && b.lines.length) ? b.lines : null;
+      const yMin = ls ? Math.min.apply(null, ls.map(l => l.y)) : box.y0;
+      const yMax = ls ? Math.max.apply(null, ls.map(l => l.y)) : box.y1;
+      const x0 = Math.max(0, box.x0 - 1.5), x1 = box.x1 + 2.5;
+      const yBot = yMin - sz * 0.30, yTop = yMax + sz * 0.95;
+      ops.push({ t: 'rect', x: x0, y: yBot, w: x1 - x0, h: yTop - yBot });
+      ops.push({ t: 'text', x: x0, yTop, w: x1 - x0, h: yTop - yBot, size: sz, text: tr, head: b.type === 'h' ? 1 : 0 });
+    });
+    if(ops.length) out.push({ i, ops });
+  });
+  return out;
+}
+
 function transPairHtml(w, pages, paraMap, cellMap){
   const Wp = (pages[0] && pages[0].w) || 595.28, Hp = (pages[0] && pages[0].h) || 793.7;
   const mmw = (Wp * 25.4 / 72).toFixed(2), mmh = (Hp * 25.4 / 72).toFixed(2);
@@ -2118,15 +2156,26 @@ async function pdfFullTranslate(w){
       });
     }
     say('生成译文 PDF…', 95);
-    let r2 = null;
-    if(pages.length && pages.length <= 800){
+    let r2 = null, rIn = null;
+    /* 原位译文（pdf2zh 式，主路线）：白底盖原文 + 原框重排译文，图/公式/表格原样 */
+    if(w.pdfLocal && window.ymFile && window.ymFile.saveTransInplace){
+      try{
+        say('生成原位译文 PDF（白底覆盖 + 原框重排）…', 95);
+        const ops = inplaceOps(pages, paraMap);
+        rIn = await window.ymFile.saveTransInplace({ orig: w.pdfLocal, dir: pdfDirOf(w), name: pdfBaseName(w) + '译文', pages: ops });
+        if(rIn && rIn.ok) w.inplacepdf = rIn.path;
+        window._trInplace = rIn || null;
+      }catch(e){ rIn = null; }
+    }
+    if(!(rIn && rIn.ok) && pages.length && pages.length <= 800){
       try{
         say('生成译文 PDF（原文页 + 译文页 交替）…', 95);
         const ph2 = transPairHtml(w, pages, paraMap, cellMap);
         r2 = await saveTransPdf(w, ph2, '译文', { pw: (pages[0] && pages[0].w) || 595.28, ph: (pages[0] && pages[0].h) || 793.7, orig: w.pdfLocal || '', pair: 1 });
       }catch(e){ r2 = null; }
     }
-    if(!(r2 && r2.ok)){
+
+    if(!(rIn && rIn.ok) && !(r2 && r2.ok)){
     let body = transBodyHead(w);
     if(w.zh) body += '<h2>标题与摘要译文</h2><div>' + YMPdfLayout.inline(w.zh) + '</div>';
     body += '<h2>正文译文（机翻，仅供参考）</h2>';
@@ -2146,16 +2195,16 @@ async function pdfFullTranslate(w){
     });
     r2 = await saveTransPdf(w, transPageHtml(w.t, body), '译文');
     }
-    if(r2 && r2.ok){
-      w.zhpdf = r2.path;
+    const _rok = (rIn && rIn.ok) ? 'in' : ((r2 && r2.ok) ? 'pair' : '');
+    if(_rok){
+      w.zhpdf = (_rok === 'in') ? rIn.path : r2.path;
       libPutZh(w);
       syncZhToLibs(w);
       try{ if(state.sel === w.i) renderDetail(); }catch(e){}
-      say('全文译文已存：' + r2.path);
-      if(state.sel === w.i) renderDetail();
-      try{ toast('全文译文 PDF 已存：' + r2.path); }catch(_){}
-    } else say('没存成：' + ((r2 && r2.error) || '未知原因'));
-    try{ trTaskUpsert({ id: String(w.i || ''), title: String(w.t || ''), st: (r2 && r2.ok) ? 'done' : 'err', pct: (r2 && r2.ok) ? 100 : null, path: (r2 && r2.path) || '', err: (r2 && r2.ok) ? '' : String((r2 && r2.error) || '没存成') }); }catch(e){}
+      say((_rok === 'in' ? '原位译文已存：' : '全文译文已存：') + w.zhpdf);
+      try{ toast((_rok === 'in' ? '原位译文 PDF 已存：' : '全文译文 PDF 已存：') + w.zhpdf); }catch(_){}
+    } else say('没存成：' + ((r2 && r2.error) || (rIn && rIn.error) || '未知原因'));
+    try{ trTaskUpsert({ id: String(w.i || ''), title: String(w.t || ''), st: _rok ? 'done' : 'err', pct: _rok ? 100 : null, path: _rok ? w.zhpdf : '', err: _rok ? '' : String((r2 && r2.error) || (rIn && rIn.error) || '没存成') }); }catch(e){}
     window._trProg = { label: '完成', pct: 100, at: Date.now(), done: true };
   }catch(e){
     const _m = aiErrHint((e && e.message) || e);

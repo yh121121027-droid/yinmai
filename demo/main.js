@@ -493,6 +493,80 @@ ipcMain.handle('file:savetranspdf', async (_e, payload) => {
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
+// ---------- 原位译文 PDF（pdf2zh 式：白底盖原文 + 原框重排译文；图、公式、表格原样保留） ----------
+function _ipWrap(font, text, size, maxW) {
+  const out = []; let cur = '';
+  const s = String(text || '').replace(/\s+/g, ' ');
+  for (const ch of s) {
+    if (ch === '\n') { out.push(cur); cur = ''; continue; }
+    const t = cur + ch;
+    if (cur && font.widthOfTextAtSize(t, size) > maxW) {
+      if ('，。、；：？！）》】”’,.;:?!)]}'.indexOf(ch) >= 0) { out.push(t); cur = ''; continue; }
+      out.push(cur); cur = ch;
+    } else cur = t;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+ipcMain.handle('file:savetransinplace', async (_e, payload) => {
+  try {
+    const q = payload || {};
+    const { PDFDocument, rgb } = require('pdf-lib');
+    const fontkit = require('@pdf-lib/fontkit');
+    const src = String(q.orig || '');
+    if (!src || !fs.existsSync(src)) return { ok: false, error: '找不到原 PDF' };
+    const doc = await PDFDocument.load(fs.readFileSync(src), { ignoreEncryption: true });
+    doc.registerFontkit(fontkit);
+    const cands = [q.font, path.join(__dirname, 'fonts', 'NotoSansSC-Regular.ttf'), 'C:/Windows/Fonts/Deng.ttf', 'C:/Windows/Fonts/simhei.ttf'];
+    const fpath = cands.find(p => p && fs.existsSync(p));
+    if (!fpath) return { ok: false, error: '没找到中文字体（Deng.ttf / simhei.ttf）' };
+    const font = await doc.embedFont(fs.readFileSync(fpath), { subset: true });
+    let nText = 0, nRect = 0, nPages = 0, nSkip = 0;
+    for (const pgd of (q.pages || [])) {
+      const pi = pgd.i | 0;
+      if (pi < 0 || pi >= doc.getPageCount()) continue;
+      const page = doc.getPage(pi); nPages++;
+      const ops = pgd.ops || [];
+      for (const op of ops) {
+        if (op.t === 'rect') { page.drawRectangle({ x: op.x, y: op.y, width: op.w, height: op.h, color: rgb(1, 1, 1) }); nRect++; }
+      }
+      for (const op of ops) {
+        if (op.t !== 'text') continue;
+        const base0 = op.size || 10;
+        const maxW = Math.max(20, op.w), maxH = Math.max(base0, op.h);
+        let best = null;
+        for (let sz = base0; sz >= base0 * 0.40; sz *= 0.95) {
+          const lines = _ipWrap(font, op.text, sz, maxW);
+          for (const lm of [1.22, 1.14, 1.06, 1.0]) {
+            if (lines.length * sz * lm <= maxH + sz * 0.20) { best = { sz, lines, lead: sz * lm }; break; }
+          }
+          if (best) break;
+        }
+        if (!best) {
+          const sz = base0 * 0.40, lines = _ipWrap(font, op.text, sz, maxW);
+          best = { sz, lines, lead: sz * 1.0 };
+        }
+        let base = op.yTop - best.sz * 0.92;
+        for (const ln of best.lines) {
+          if (base < op.yTop - maxH - best.sz * 0.12) { nSkip++; break; }   // 压到底仍放不下 → 多余的行不画
+          if (String(ln).trim()) page.drawText(ln, { x: op.x, y: base, size: best.sz, font, color: rgb(0.05, 0.05, 0.05) });
+          base -= best.lead;
+        }
+        nText++;
+      }
+    }
+    const buf = await doc.save();
+    const baseDir = q.dir ? String(q.dir) : path.dirname(src);
+    const outDir = path.join(baseDir, '译文');
+    fs.mkdirSync(outDir, { recursive: true });
+    const nm = String(q.name || 'paper').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 110).replace(/\.pdf$/i, '') + '原位译文.pdf';
+    let fp = path.join(outDir, nm), k2 = 1;
+    while (fs.existsSync(fp) && k2 < 500) { fp = path.join(outDir, nm.replace(/\.pdf$/i, '') + ' (' + (++k2) + ').pdf'); }
+    fs.writeFileSync(fp, buf);
+    return { ok: true, path: fp, bytes: buf.length, pages: nPages, texts: nText, rects: nRect, skipped: nSkip, font: fpath };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
 // ---------- 文库导入的 PDF 存档（userData/pdfstore），供后面整篇翻译 ----------
 ipcMain.handle('file:storepdf', async (_e, payload) => {
   try {
