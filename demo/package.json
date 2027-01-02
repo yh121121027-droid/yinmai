@@ -1,6 +1,6 @@
 {
   "name": "yinmai-demo",
-  "version": "0.2.11",
+  "version": "1.0.0",
   "description": "引脉 · 文献关系图谱 Demo（桌面版）",
   "main": "main.js",
   "scripts": {
