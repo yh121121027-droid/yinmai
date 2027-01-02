@@ -508,6 +508,40 @@ function _ipWrap(font, text, size, maxW) {
   if (cur) out.push(cur);
   return out;
 }
+function _ipAtoms(s) {
+  const atoms = []; let i = 0;
+  while (i < s.length) {
+    if ((s[i] === '^' || s[i] === '_') && s[i + 1] === '{') {
+      const j = s.indexOf('}', i + 2);
+      if (j > 0) { const k = s[i] === '^' ? 'sup' : 'sub';
+        for (const ch of s.slice(i + 2, j)) atoms.push({ ch, k }); i = j + 1; continue; }
+    }
+    atoms.push({ ch: s[i], k: 'n' }); i++;
+  }
+  return atoms;
+}
+function _ipAtomW(font, a, size) { return font.widthOfTextAtSize(a.ch, a.k === 'n' ? size : size * 0.66); }
+function _ipWrapAtoms(font, atoms, size, maxW) {
+  const lines = []; let cur = [], w = 0;
+  for (const a of atoms) {
+    const aw = _ipAtomW(font, a, size);
+    if (cur.length && w + aw > maxW) { lines.push(cur); cur = []; w = 0; }
+    cur.push(a); w += aw;
+  }
+  if (cur.length) lines.push(cur);
+  return lines;
+}
+function _ipDrawLine(page, font, line, x, base, size, col) {
+  let cx = x, i = 0;
+  while (i < line.length) {
+    const k = line[i].k; let str = '';
+    while (i < line.length && line[i].k === k) { str += line[i].ch; i++; }
+    const fs = k === 'n' ? size : size * 0.66;
+    const dy = k === 'sup' ? size * 0.34 : (k === 'sub' ? -size * 0.16 : 0);
+    page.drawText(str, { x: cx, y: base + dy, size: fs, font, color: col });
+    cx += font.widthOfTextAtSize(str, fs);
+  }
+}
 ipcMain.handle('file:savetransinplace', async (_e, payload) => {
   try {
     const q = payload || {};
@@ -534,22 +568,24 @@ ipcMain.handle('file:savetransinplace', async (_e, payload) => {
         if (op.t !== 'text') continue;
         const base0 = op.size || 10;
         const maxW = Math.max(20, op.w), maxH = Math.max(base0, op.h);
+        const atoms = _ipAtoms(String(op.text || ''));
+        if (!atoms.length) { nText++; continue; }
         let best = null;
         for (let sz = base0; sz >= base0 * 0.40; sz *= 0.95) {
-          const lines = _ipWrap(font, op.text, sz, maxW);
+          const lines = _ipWrapAtoms(font, atoms, sz, maxW);
           for (const lm of [1.22, 1.14, 1.06, 1.0]) {
             if (lines.length * sz * lm <= maxH + sz * 0.20) { best = { sz, lines, lead: sz * lm }; break; }
           }
           if (best) break;
         }
         if (!best) {
-          const sz = base0 * 0.40, lines = _ipWrap(font, op.text, sz, maxW);
-          best = { sz, lines, lead: sz * 1.0 };
+          const sz = base0 * 0.40;
+          best = { sz, lines: _ipWrapAtoms(font, atoms, sz, maxW), lead: sz * 1.0 };
         }
         let base = op.yTop - best.sz * 0.92;
         for (const ln of best.lines) {
           if (base < op.yTop - maxH - best.sz * 0.12) { nSkip++; break; }   // 压到底仍放不下 → 多余的行不画
-          if (String(ln).trim()) page.drawText(ln, { x: op.x, y: base, size: best.sz, font, color: rgb(0.05, 0.05, 0.05) });
+          _ipDrawLine(page, font, ln, op.x, base, best.sz, rgb(0.05, 0.05, 0.05));
           base -= best.lead;
         }
         nText++;

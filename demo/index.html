@@ -1970,8 +1970,8 @@ function _ipPlainHtml(h){
   const SUP = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','=':'⁼','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ'};
   const map=(x,M)=>String(x).split('').map(c=>M[c]||c).join('');
   return String(h||'')
-    .replace(/<sub>(.*?)<\/sub>/gi, (m,x)=>String(x))
-    .replace(/<sup>(.*?)<\/sup>/gi, (m,x)=>String(x))
+    .replace(/<sub>(.*?)<\/sub>/gi, (m,x)=>'_{' + String(x).replace(/[{}]/g, '') + '}')
+    .replace(/<sup>(.*?)<\/sup>/gi, (m,x)=>'^{' + String(x).replace(/[{}]/g, '') + '}')
     .replace(/<[^>]+>/g,'')
     .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
 }
