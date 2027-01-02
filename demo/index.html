@@ -1611,7 +1611,39 @@ function pdfDocOpts(){
 }
 
 /* ---------- 扫描件 OCR：渲成图交给「视觉模型」（同一个 OpenAI 兼容接口） ---------- */
-async function pdfOcrPages(u8, maxPages, onProg){
+/* Symbol 字体私有区（\uf02d 这类）还原成真实符号：− = ± × ≤ ≥ ∂ √ ∑ ∫ 希腊字母。常见于 Word 转的试卷/老中文期刊 */
+const _SYM_PUA = { 0x2d:'−', 0x2b:'+', 0x3d:'=', 0xa3:'≤', 0xb3:'≥', 0xb4:'×', 0xb1:'±', 0xb8:'÷', 0xb9:'≠', 0xba:'≡', 0xbb:'≈', 0xa5:'∞', 0xb6:'∂', 0xd6:'√', 0xe5:'∑', 0xd5:'∏', 0xf2:'∫', 0xb5:'∝', 0xa2:'′', 0xae:'→', 0xac:'←', 0xab:'↔', 0xde:'⇒', 0xdb:'⇔', 0xce:'∈', 0xcf:'∉', 0xc7:'∩', 0xc8:'∪', 0xcc:'⊂', 0xcd:'⊆', 0xc9:'⊃', 0xca:'⊇', 0xd0:'∠', 0xd1:'∇', 0x5e:'⊥', 0x5c:'∴',
+  0x41:'Α', 0x42:'Β', 0x43:'Χ', 0x44:'Δ', 0x45:'Ε', 0x46:'Φ', 0x47:'Γ', 0x48:'Η', 0x49:'Ι', 0x4a:'ϑ', 0x4b:'Κ', 0x4c:'Λ', 0x4d:'Μ', 0x4e:'Ν', 0x4f:'Ο', 0x50:'Π', 0x51:'Θ', 0x52:'Ρ', 0x53:'Σ', 0x54:'Τ', 0x55:'Υ', 0x56:'ς', 0x57:'Ω', 0x58:'Ξ', 0x59:'Ψ', 0x5a:'Ζ',
+  0x61:'α', 0x62:'β', 0x63:'χ', 0x64:'δ', 0x65:'ε', 0x66:'φ', 0x67:'γ', 0x68:'η', 0x69:'ι', 0x6a:'ϕ', 0x6b:'κ', 0x6c:'λ', 0x6d:'μ', 0x6e:'ν', 0x6f:'ο', 0x70:'π', 0x71:'θ', 0x72:'ρ', 0x73:'σ', 0x74:'τ', 0x75:'υ', 0x76:'ϖ', 0x77:'ω', 0x78:'ξ', 0x79:'ψ', 0x7a:'ζ' };
+function trFixPua(s){
+  return String(s || '').replace(/[\uf020-\uf0ff]/g, ch => { const k = ch.charCodeAt(0) - 0xf000; return (k in _SYM_PUA) ? _SYM_PUA[k] : ch; });
+}
+window.trFixPua = trFixPua;
+
+/* 提取出来的文字是不是乱码：CID 字体没 ToUnicode / 假映射 → 一堆 口/▯/私有区字符/重复生僻字；或 UTF-8 被当 Latin-1 读的小语种乱码 */
+function trGarbledText(t){
+  const s = String(t || '');
+  if(s.length < 24) return false;
+  let bad = 0, cjk = 0;
+  for(let i = 0; i < s.length; i++){
+    const c = s.codePointAt(i);
+    if(c === 0xFFFD || (c >= 0xE000 && c <= 0xF8FF && !(c >= 0xF020 && c <= 0xF0FF)) || c === 0x25A1 || c === 0x25A0 || c === 0x2610 || c === 0x2B1B || c === 0x25AF || c === 0x25AD) bad++;
+    else if(c < 32 && c !== 10 && c !== 13 && c !== 9) bad++;
+    if(c >= 0x4E00 && c <= 0x9FFF) cjk++;
+  }
+  if(bad / s.length >= 0.05) return true;
+  const mj = (s.match(/[\u00c0-\u00ff][\u0080-\u00bf\u2018-\u203a]|[\u00e2\u00c3\u00c2\u00ef]\u20ac|ï¿½/g) || []).length;
+  if(mj / s.length >= 0.04) return true;
+  if(cjk >= 24){
+    const cnt = {}; let maxc = 0;
+    for(let i = 0; i < s.length; i++){ const c = s.charCodeAt(i); if(c >= 0x4E00 && c <= 0x9FFF){ cnt[c] = (cnt[c] || 0) + 1; if(cnt[c] > maxc) maxc = cnt[c]; } }
+    if(maxc / cjk >= 0.35) return true;
+  }
+  return false;
+}
+window.trGarbledText = trGarbledText;
+
+async function pdfOcrPages(u8, pagesOrMax, onProg){
   const c = aiCfg();
   const vm = String(c.vision || '').trim();
   if(!vm) throw new Error('这份 PDF 没提取到文字（扫描件/图片版）。到「AI」里填「视觉模型」（如 glm-4v-flash / Qwen2.5-VL）再试');
@@ -1619,9 +1651,13 @@ async function pdfOcrPages(u8, maxPages, onProg){
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
   const doc = await pdfjsLib.getDocument(Object.assign({ data: u8 }, pdfDocOpts())).promise;
   const out = [];
-  const n = Math.min(doc.numPages, maxPages || 20);
-  for(let p = 1; p <= n; p++){
-    if(onProg) onProg(p, doc.numPages);
+  let todo = [];
+  if(Array.isArray(pagesOrMax)) todo = pagesOrMax.filter(x => x >= 1 && x <= doc.numPages);
+  else { const n0 = Math.min(doc.numPages, pagesOrMax || 20); for(let p = 1; p <= n0; p++) todo.push(p); }
+  let k = 0;
+  for(const p of todo){
+    k++;
+    if(onProg) onProg(k, todo.length);
     let dataUrl = '';
     try{
       const page = await doc.getPage(p);
@@ -2029,14 +2065,36 @@ async function pdfFullTranslate(w){
     say('解析版面…', 5);
     const lay = await YMPdfLayout.extract(u8.slice(), { maxPages: 2000, onProg: (p, n) => say('解析版面 ' + p + ' / ' + n + ' 页…', 5 + Math.round(p * 12 / Math.max(1, n))) });
     let pages = lay.pages || [];
+    /* Symbol 字体私有区还原成真符号（\uf02d→− 等），顺带去乱码字符 */
+    pages.forEach(p => (p.blocks || []).forEach(b => {
+      if(b.type === 'h' || b.type === 'p'){
+        if(b.text && /[\uf020-\uf0ff]/.test(b.text)) b.text = trFixPua(b.text);
+      } else if(b.type === 'tbl' && b.rows){
+        b.rows.forEach(r => { for(let ci = 0; ci < (r || []).length; ci++) if(r[ci] && /[\uf020-\uf0ff]/.test(r[ci])) r[ci] = trFixPua(r[ci]); });
+      }
+    }));
     if(lay.totalPages && lay.totalPages > pages.length) say('这份 PDF 共 ' + lay.totalPages + ' 页，只解析了前 ' + pages.length + ' 页…', 18);
     let totalChars = pages.reduce((a, p) => a + (p.chars || 0), 0), scanned = false;
     if(totalChars < 150){
       scanned = true;
       say('扫描件，视觉模型 OCR 识别中…', 20);
-      const ores = await pdfOcrPages(u8.slice(), 30, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…', 20 + Math.round(p2 * 40 / Math.max(1, n2))));
+      const ores = await pdfOcrPages(u8.slice(), 60, (p2, n2) => say('OCR 第 ' + p2 + ' / ' + n2 + ' 页…', 20 + Math.round(p2 * 40 / Math.max(1, n2))));
       if(!ores.length) throw new Error('OCR 没识别出文字（检查 AI 配置里的「视觉模型」与 Key / 扫描清晰度）');
-      pages = ores.map(o => ({ no: o.p, blocks: ocrToBlocks(o.t) }));
+      pages = ores.map(o => { const op = (lay.pages || []).find(x => x.no === o.p) || {}; return { no: o.p, w: op.w, h: op.h, blocks: ocrToBlocks(o.t) }; });
+    } else {
+      /* 有文字但提取出来是乱码的页（CID 字体没 ToUnicode / 假映射）：只把这几种页交给视觉模型 OCR */
+      const pgText = p => (p.blocks || []).filter(b => b.type === 'h' || b.type === 'p').map(b => String(b.text || '')).join(' ');
+      const garble = pages.filter(p => trGarbledText(pgText(p))).map(p => p.no);
+      if(garble.length){
+        const c0 = aiCfg(), vm0 = String(c0.vision || '').trim();
+        if(!vm0) say('有 ' + garble.length + ' 页原文提取是乱码（CID 字体没 ToUnicode），到「AI」里填「视觉模型」就能 OCR 这几页（这次先按乱码翻）', 22);
+        else {
+          say('有 ' + garble.length + ' 页原文是乱码，视觉模型 OCR 第 ' + garble.slice(0, 6).join('、') + (garble.length > 6 ? '…' : '') + ' 页…', 22);
+          const ores = await pdfOcrPages(u8.slice(), garble.slice(0, 80), (p2, n2) => say('OCR 乱码页 ' + p2 + ' / ' + n2 + ' …', 22 + Math.round(p2 * 30 / Math.max(1, n2))));
+          const byNo = {}; ores.forEach(o => { byNo[o.p] = o.t; });
+          pages = pages.map(p => { const t = byNo[p.no]; return t ? Object.assign({}, p, { blocks: ocrToBlocks(t), ocr: 1 }) : p; });
+        }
+      }
     }
     // 收集待译文本
     const paraTexts = [], cellTexts = [];
