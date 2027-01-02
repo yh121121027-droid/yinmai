@@ -40,6 +40,20 @@ static void tohex(const unsigned char *b, int n, char *out){
     out[2*n] = 0;
 }
 
+static char *read_stdin_all(void){
+    size_t cap = 65536, n = 0, r;
+    char *b = (char *)malloc(cap);
+    if (!b) return NULL;
+    for (;;){
+        if (n + 2 >= cap){ cap *= 2; char *nb = (char *)realloc(b, cap); if (!nb){ free(b); return NULL; } b = nb; }
+        r = fread(b + n, 1, cap - n - 1, stdin);
+        if (r == 0) break;
+        n += r;
+    }
+    b[n] = 0;
+    return b;
+}
+
 static int pbkdf2_sha256(const unsigned char *pw, int pwlen,
                          const unsigned char *salt, int saltlen,
                          unsigned long long iters,
@@ -109,26 +123,50 @@ int wmain(int argc, wchar_t **argv){
         return (strcmp(hex, a[4]) == 0) ? 0 : 1;
     }
     if (!strcmp(a[1], "seal") && argc >= 4){
-        int n = (int)strlen(a[2]), kl = (int)strlen(a[3]);
+        const char *txt = a[2], *key = a[3];
+        char *sbuf = NULL;
+        if (!strcmp(txt, "-") || !strcmp(key, "-")){   /* stdin：第一行 key，余下正文；不在命令行里暴露 */
+            char *nl;
+            sbuf = read_stdin_all();
+            if (!sbuf) return 1;
+            nl = strchr(sbuf, '\n');
+            if (!nl){ free(sbuf); return 1; }
+            *nl = 0;
+            key = sbuf; txt = nl + 1;
+        }
+        int n = (int)strlen(txt), kl = (int)strlen(key);
         char *out = (char *)malloc((size_t)n + 1);
         char *hex = (char *)malloc((size_t)n * 2 + 2);
         if (!out || !hex) return 1;
-        ym_rc4(n, a[3], kl, a[2], out);
+        ym_rc4(n, key, kl, txt, out);
         tohex((const unsigned char *)out, n, hex);
         printf("%s\n", hex);
         return 0;
     }
     if (!strcmp(a[1], "open") && argc >= 4){
-        int n = (int)(strlen(a[2]) / 2);
+        const char *hx = a[2], *key = a[3];
+        char *sbuf = NULL;
+        if (!strcmp(hx, "-") || !strcmp(key, "-")){
+            char *nl;
+            sbuf = read_stdin_all();
+            if (!sbuf) return 1;
+            nl = strchr(sbuf, '\n');
+            if (!nl){ free(sbuf); return 1; }
+            *nl = 0;
+            key = sbuf; hx = nl + 1;
+            while (*hx == '\n' || *hx == '\r') hx++;
+        }
+        int n = (int)(strlen(hx) / 2);
         unsigned char *buf = (unsigned char *)malloc((size_t)n + 1);
         char *out = (char *)malloc((size_t)n + 1);
         if (!buf || !out) return 1;
-        if (unhex(a[2], buf, n + 1) < 0) return 2;
-        ym_rc4(n, a[3], (int)strlen(a[3]), (const char *)buf, out);
+        if (unhex(hx, buf, n + 1) < 0) return 2;
+        ym_rc4(n, key, (int)strlen(key), (const char *)buf, out);
         out[n] = 0;
         printf("%s\n", out);
         return 0;
     }
+
     if (!strcmp(a[1], "selftest")){
         unsigned char salt[4] = {0x73,0x61,0x6c,0x74}, out[32]; char hex[80];
         pbkdf2_sha256((const unsigned char *)"password", 8, salt, 4, 1, out, 32);

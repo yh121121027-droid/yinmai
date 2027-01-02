@@ -170,15 +170,31 @@ ipcMain.handle('auth:verify', (_e, { pw, salt, hash }) => {
 function sealStr(txt){
   const t = String(txt == null ? '' : txt);
   try { if (safeStorage.isEncryptionAvailable()) return 'S2' + safeStorage.encryptString(t).toString('base64'); } catch (e) {}
-  const r = runNative(['seal', t, devKey()]);
-  return r.code === 0 ? r.out : '';
+  // safeStorage 不可用：用 AES-256-GCM（带认证标签），不再回退到 RC4
+  try {
+    const key = crypto.createHash('sha256').update(String(devKey())).digest();
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const ct = Buffer.concat([c.update(t, 'utf8'), c.final()]);
+    return 'S3' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+  } catch (e) { return ''; }
 }
 function openStr(hex){
   const s = String(hex || '');
   if (s.slice(0, 2) === 'S2') {
     try { return safeStorage.decryptString(Buffer.from(s.slice(2), 'base64')); } catch (e) { return ''; }
   }
-  const r = runNative(['open', s, devKey()]);
+  if (s.slice(0, 2) === 'S3') {
+    try {
+      const raw = Buffer.from(s.slice(2), 'base64');
+      const key = crypto.createHash('sha256').update(String(devKey())).digest();
+      const d = crypto.createDecipheriv('aes-256-gcm', key, raw.slice(0, 12));
+      d.setAuthTag(raw.slice(12, 28));
+      return Buffer.concat([d.update(raw.slice(28)), d.final()]).toString('utf8');
+    } catch (e) { return ''; }
+  }
+  // 老数据（无前缀的 RC4 hex）：原生 open，密钥与密文走 stdin，不出现在命令行里
+  const r = runNative(['open', '-', '-'], String(devKey()) + '\n' + s);
   return r.code === 0 ? r.out : '';
 }
 ipcMain.on('auth:seal', (e, txt) => { e.returnValue = sealStr(txt); });
